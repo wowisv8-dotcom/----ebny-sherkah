@@ -79,3 +79,21 @@ geometry and texture are untouched.
 - Harness: `/tmp/shootwalk.mjs` shoots hero-walk-1..6.png from a fixed side camera, an idle frame,
   a pedestrian mid-stride and the low preset fps. Beware: `p.phase`-style screenshots need the
   keydown via CDP Input.dispatchKeyEvent, the on-page `keys` map is what the game reads.
+
+## Shark side + admin (2026-12-13)
+- Admin is `users.is_admin`, read from the row on every request (never in the token). No route sets it;
+  change it in the database only. Privileged routes: GET /api/admin/overview, POST /api/admin/user/:id,
+  /api/admin/company/:id, /api/admin/economy, POST /api/shark/settings. Act-as is the `as_user` cookie,
+  honoured only for an admin and re-checked every request; it sets req.uid so the whole game runs as
+  that player. Only id 5 (wowisv8@gmail.com) is admin.
+- Shark as investor: `ventures` (generated founders, four profiles, plus member pitches tagged
+  kind='member'), `investments`, `shark_settings` (display name Admin, sub حسن, congrats text).
+  GET /api/shark/deals, POST /api/shark/invest (a greedy equity demand makes the founder walk away).
+- Dividends: a member company's share accrues on the shark's clock at the company's profit rate
+  (fallback `sectorRate()` when it has never ticked) into `est_total`; the member's own tick books the
+  real figure into `real_total`; `credit = greatest(real_total, paid_total)` once real exists, and the
+  payout is always `credit - paid_total`, so the two clocks settle instead of stacking. Generated
+  ventures pay from their own simulated profit and can collapse, writing the stake off.
+- `investments.value_at_deal` marks the stake from the price paid, not book value.
+- Test scripts: /tmp/admintest.mjs (both directions), /tmp/settletest.mjs (silent member then settle),
+  /tmp/ivshot.mjs (investor screen screenshots), /tmp/ordcheck.mjs (ordinary 403s).
