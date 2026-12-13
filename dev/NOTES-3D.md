@@ -43,3 +43,6 @@ A working script of this shape was used repeatedly today; rebuild it if it is go
 
 ## Checkpoint
 A full local checkpoint of this state exists as git commit `135935f` on `main` in `~/ebny` (never pushed), and as a portable bundle at `~/ebny-checkpoint-2026-12-13.bundle` (restore with `git clone <bundle> ebny-restored`). It holds the source, every model asset, the vendored three/GLTFLoader/BufferGeometryUtils, the dev tooling and this file. It does not hold `.env.local`, `.neon`, `node_modules` or `dist/`; rebuild the deployable with `node scripts/build-function.mjs`.
+
+## Traffic (live since 11:51)
+`buildTraffic()` / `driveTraffic()` in `public/3d.js`. Four loops of four junction waypoints around the blocks nearest the spawn; each car holds a 3.1 m lane offset on its right, drives to the next waypoint, eases through corners, and stops for anything in a look-ahead cone (other movers, the player's car, the player on foot). No pathfinding, no physics. Counts are 3/5/7 by preset and the taxi is the lead car on medium and high once its model has loaded (`refreshTraffic()` is called from the asset loader). `window.EBNY3D.traffic()` returns live positions and speeds for verification.

@@ -7,11 +7,11 @@ import { GLTFLoader } from './vendor/GLTFLoader.js';
 const QUALITY = {
   // Low is the Galaxy A05s floor: cheap shader, no shadows, below-native
   // resolution, fewer buildings, no pedestrians. Light is never cut.
-  low:    { dpr: 0.75, aa: false, shadows: false, blocks: 42, bands: 2, lamps: 10, parked: 10, movers: 2, peds: 0, flat: true, fog: 210,
+  low:    { dpr: 0.75, aa: false, shadows: false, blocks: 42, bands: 2, lamps: 10, parked: 10, movers: 3, peds: 0, flat: true, fog: 210,
             props: 12, trees: 10, lights: 2, cross: 1, roof: 0, signs: 0.6, cheapCar: true },
-  medium: { dpr: 1.25, aa: true, shadows: true, blocks: 72, bands: 99, lamps: 18, parked: 18, movers: 4, peds: 10, flat: false, fog: 300,
+  medium: { dpr: 1.25, aa: true, shadows: true, blocks: 72, bands: 99, lamps: 18, parked: 18, movers: 5, peds: 10, flat: false, fog: 300,
             props: 24, trees: 22, lights: 4, cross: 2, roof: 0.45, signs: 0.9, cheapCar: false },
-  high:   { dpr: 2, aa: true, shadows: true, blocks: 100, bands: 99, lamps: 26, parked: 26, movers: 6, peds: 18, flat: false, fog: 380,
+  high:   { dpr: 2, aa: true, shadows: true, blocks: 100, bands: 99, lamps: 26, parked: 26, movers: 7, peds: 18, flat: false, fog: 380,
             props: 36, trees: 34, lights: 6, cross: 3, roof: 0.7, signs: 1, cheapCar: false }
 };
 
@@ -67,6 +67,7 @@ let renderer, scene, camera, clock, raf = 0;
 let cityGroup, interiorGroup, player, keys = {}, owned = [], obstacles = [];
 let movers = [], peds = [], limbs = null, walkPhase = 0;
 let streetThings = [];   // trees and street furniture, so people do not stand inside them
+let trafficGroup = null;
 let playerCar = null, carWheels = [], carSpeed = 0, carHeading = 0, nearCar = false, keyLatch = {};
 let onCar = null, wasOnRoad = true, kerbShake = 0, propsIn = [];
 let forecourt = null, nearGarage = false, onGarage = null;
@@ -186,6 +187,7 @@ function loadLife() {
     LIFE.hero = hero;
     LIFE.ready = people.length > 0;
     if (cityGroup) refreshCrowd();
+    if (cityGroup) refreshTraffic();
     if (player && hero) attachHero(player);
   }).catch(() => {});
 }
@@ -422,6 +424,113 @@ function attachHero(group) {
   group.add(built);
 }
 
+
+// ---------------------------------------------------------------------------
+// TRAFFIC — cars run a loop of junctions on their own side of the road. No
+// pathfinding graph and no physics: a car holds a lane offset, turns at a
+// waypoint, and slows or stops for whatever is in front of it.
+const LANE = 3.1;
+const CIRCUITS = [
+  [[30, 0], [30, -30], [0, -30], [0, 0]],
+  [[0, 0], [0, 30], [30, 30], [30, 0]],
+  [[-30, 0], [0, 0], [0, 30], [-30, 30]],
+  [[0, 0], [-30, 0], [-30, -30], [0, -30]]
+];
+
+function aimSegment(m) {
+  const n = m.circuit.length;
+  const a = m.circuit[(m.seg - 1 + n) % n];
+  const b = m.circuit[m.seg];
+  const dx = b[0] - a[0], dz = b[1] - a[1];
+  const len = Math.hypot(dx, dz) || 1;
+  const ux = dx / len, uz = dz / len;
+  const rx = -uz, rz = ux;                     // right-hand side of travel
+  m.target.set(b[0] + rx * LANE, 0, b[1] + rz * LANE);
+  m.dirx = ux; m.dirz = uz;
+  return { a, b, ux, uz, rx, rz, len };
+}
+
+function buildTraffic() {
+  const q = QUALITY[quality] || QUALITY.medium;
+  const g = new THREE.Group();
+  movers = [];
+  const r = rnd(5150);
+  const count = Math.max(2, q.movers);
+  const withTaxi = quality !== 'low' && !!TAXI.scene;
+  for (let i = 0; i < count; i++) {
+    let mesh;
+    if (withTaxi && i === 0) {
+      mesh = TAXI.scene.clone(true);
+      mesh.position.y = TAXI.yOff || 0;
+      mesh.traverse(o => { if (o.isMesh) o.castShadow = !!q.shadows; });
+    } else {
+      mesh = car(P.car[Math.floor(r() * P.car.length)], q.cheapCar);
+    }
+    const circuit = CIRCUITS[i % CIRCUITS.length];
+    const m = {
+      mesh, circuit, seg: 1, heading: 0, speed: 0,
+      max: 7 + r() * 4, target: new THREE.Vector3(), dirx: 0, dirz: 0
+    };
+    const s = aimSegment(m);
+    // spread cars out along the first leg so they do not start on top of each other
+    const along = (i * 7 + r() * 3) % s.len;
+    mesh.position.set(s.a[0] + s.rx * LANE + s.ux * along, mesh.position.y, s.a[1] + s.rz * LANE + s.uz * along);
+    m.heading = Math.atan2(-s.ux, -s.uz);
+    mesh.rotation.y = m.heading;
+    g.add(mesh);
+    movers.push(m);
+  }
+  return g;
+}
+
+function refreshTraffic() {
+  if (trafficGroup && trafficGroup.parent) trafficGroup.parent.remove(trafficGroup);
+  trafficGroup = buildTraffic();
+  if (cityGroup && trafficGroup) cityGroup.add(trafficGroup);
+}
+
+// Something in the lane ahead: another car, the player's car, or the player on
+// foot. Returning true means stop, not collide.
+function trafficBlocked(m) {
+  const px = m.mesh.position.x, pz = m.mesh.position.z;
+  const look = 7.5 + m.speed * 0.55;
+  const check = (x, z) => {
+    const dx = x - px, dz = z - pz;
+    const d = Math.hypot(dx, dz);
+    if (d > look || d < 0.01) return false;
+    return (dx / d) * m.dirx + (dz / d) * m.dirz > 0.55;
+  };
+  for (const o of movers) if (o !== m && check(o.mesh.position.x, o.mesh.position.z)) return true;
+  if (playerCar && check(playerCar.position.x, playerCar.position.z)) return true;
+  if (player && check(player.position.x, player.position.z)) return true;
+  return false;
+}
+
+function driveTraffic(dt) {
+  for (const m of movers) {
+    let dx = m.target.x - m.mesh.position.x, dz = m.target.z - m.mesh.position.z;
+    const dist = Math.hypot(dx, dz) || 0.001;
+    dx /= dist; dz /= dist;
+    const want = Math.atan2(-dx, -dz);
+    let diff = want - m.heading;
+    while (diff > Math.PI) diff -= Math.PI * 2;
+    while (diff < -Math.PI) diff += Math.PI * 2;
+    const turn = 2.6 * dt;
+    m.heading += Math.max(-turn, Math.min(turn, diff));
+    let target = m.max;
+    if (Math.abs(diff) > 0.45) target = Math.min(target, 4.2);   // ease into the corner
+    if (trafficBlocked(m)) target = 0;
+    m.speed += Math.max(-10 * dt, Math.min(6 * dt, target - m.speed));
+    if (m.speed < 0) m.speed = 0;
+    m.mesh.position.x += dx * m.speed * dt;
+    m.mesh.position.z += dz * m.speed * dt;
+    m.mesh.rotation.y = m.heading;
+    if (dist < 1.1) {
+      m.seg = (m.seg + 1) % m.circuit.length;
+      aimSegment(m);
+    }
+  }
+}
 
 function makePlayer() {
   const g = new THREE.Group();
@@ -890,17 +999,9 @@ function buildCity(companies, propsIn) {
     g.add(c);
   }
 
-  // moving traffic
-  movers = [];
-  for (let i = 0; i < q.movers; i++) {
-    const c = car(P.car[Math.floor(r() * P.car.length)]);
-    const axis = i % 2 === 0 ? 'x' : 'z';
-    const lane = (i % 4 < 2 ? -1 : 1) * 3.2;
-    const dir = i % 2 === 0 ? 1 : -1;
-    c.rotation.y = axis === 'x' ? Math.PI / 2 : 0;
-    g.add(c);
-    movers.push({ mesh: c, axis, lane, dir, t: r() * 2 - 1, speed: 0.12 + r() * 0.1 });
-  }
+  // moving traffic: lanes and junctions, built by buildTraffic()
+  trafficGroup = buildTraffic();
+  if (trafficGroup) g.add(trafficGroup);
 
   // people on the pavements: the scanned figures once they have loaded
   peds = [];
@@ -1247,15 +1348,7 @@ function frame() {
   }
 
   // world animation runs in both walking and driving
-  for (const m of movers) {
-    const tooClose = playerCar && mode === 'drive' && m.mesh.position.distanceTo(playerCar.position) < 7;
-    if (!tooClose) m.t += dt * m.speed * m.dir;
-    if (m.t > 1.1) m.t = -1.1;
-    if (m.t < -1.1) m.t = 1.1;
-    const pos = m.t * GRID * CELL * 1.1;
-    if (m.axis === 'x') m.mesh.position.set(pos, 0, m.lane);
-    else m.mesh.position.set(m.lane, 0, pos);
-  }
+  driveTraffic(dt);
   for (const p of peds) {
     p.phase += dt * p.speed;
     const walk = p.speed * dt * p.dir;
@@ -1465,7 +1558,7 @@ export function stop() {
   }
   renderer = null; scene = null; camera = null; player = null;
   cityGroup = null; interiorGroup = null; owned = []; obstacles = [];
-  movers = []; peds = []; limbs = null;
+  movers = []; peds = []; limbs = null; trafficGroup = null;
   mode = 'city'; nearId = null; insideId = null;
 }
 
@@ -1558,7 +1651,8 @@ export const timesOfDay = Object.keys(ART).filter(k => k === 'day' || k === 'nig
 
 if (typeof window !== 'undefined') {
   setTimeout(loadLife, 0);
-  window.EBNY3D = { start, stop, enter, exit, enterGarage, carToggle, setQuality, setTimeOfDay, joystick, current, qualities, timesOfDay };
+  window.EBNY3D = { start, stop, enter, exit, enterGarage, carToggle, setQuality, setTimeOfDay, joystick, current, qualities, timesOfDay,
+    traffic: () => movers.map(m => ({ x: +m.mesh.position.x.toFixed(1), z: +m.mesh.position.z.toFixed(1), v: +m.speed.toFixed(1), parts: m.mesh.children.length })) };
   window.dispatchEvent(new Event('ebny3d-ready'));
 
   window.addEventListener('keydown', e => { keys[e.code] = true; });
