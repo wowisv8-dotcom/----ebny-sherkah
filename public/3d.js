@@ -1516,12 +1516,13 @@ function buildGarage(assets) {
   const g = new THREE.Group();
   const floorCol = tod === 'day' ? 0x8b8f94 : 0x1c1e21;
   const floor = new THREE.Mesh(new THREE.PlaneGeometry(22, 16), standard(floorCol, { roughness: 0.85, metalness: 0.05 }));
-  floor.rotation.x = -Math.PI / 2; floor.receiveShadow = true; g.add(floor);
+  floor.rotation.x = -Math.PI / 2; floor.receiveShadow = true;
+  floor.userData.noBlock = true; g.add(floor);
   const wallMat = standard(tod === 'day' ? 0xb9bcbf : 0x2a2d31, { roughness: 0.95 });
   [[22, 5, 0.4, 0, 2.5, -8], [22, 5, 0.4, 0, 2.5, 8], [0.4, 5, 16, -11, 2.5, 0], [0.4, 5, 16, 11, 2.5, 0]]
     .forEach(([w, h, d, x, y, z]) => {
       const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), wallMat);
-      m.position.set(x, y, z); m.receiveShadow = true; g.add(m);
+      m.position.set(x, y, z); m.receiveShadow = true; m.userData.noBlock = true; g.add(m);
     });
   const roof = new THREE.Mesh(new THREE.BoxGeometry(22.4, 0.3, 16.4), standard(tod === 'day' ? 0xd7d9db : 0x23262a, { roughness: 1 }));
   roof.position.set(0, 5.15, 0); g.add(roof);
@@ -1577,6 +1578,9 @@ function buildGarage(assets) {
 // Real numbers from the account, painted on a canvas and repainted when the
 // data changes, so a board never freezes at what it said when he walked in.
 let interiorLive = [];
+// a room he can actually walk in: what blocks him, who is in it, and how long
+// since he last crossed the threshold
+let interiorObstacles = [], interiorStaffMeshes = [], doorLock = 0, streetSpot = null;
 let boardClock = 0;
 const FACTORY_PRODUCT = {
   industry: 'خط إنتاج المصنع',
@@ -1682,6 +1686,8 @@ function interiorStaff(g, kind) {
     mesh.position.set(x, 0.02, z);
     mesh.rotation.y = ry;
     mesh.castShadow = true;
+    mesh.userData.staff = { home: new THREE.Vector3(x, 0.02, z), ry, seed: n * 1.7, to: null, t: 0 };
+    interiorStaffMeshes.push(mesh);
     g.add(mesh);
   });
 }
@@ -1694,22 +1700,33 @@ function buildInterior(k) {
   const floorCol = industrial ? (tod === 'day' ? 0xa8a294 : 0x17130f) : C.floor;
   const floor = new THREE.Mesh(new THREE.PlaneGeometry(22, 16), standard(floorCol, { roughness: 0.94, metalness: 0.02 }));
   floor.rotation.x = -Math.PI / 2; floor.receiveShadow = true;
+  floor.userData.noBlock = true;
   g.add(floor);
   const wallMat = standard(C.wall, { roughness: 0.95 });
   [[22, 5, 0.4, 0, 2.5, -8], [22, 5, 0.4, 0, 2.5, 8], [0.4, 5, 16, -11, 2.5, 0], [0.4, 5, 16, 11, 2.5, 0]]
     .forEach(([w, h, d, x, y, z]) => {
       const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), wallMat);
-      m.position.set(x, y, z); m.receiveShadow = true; g.add(m);
+      m.position.set(x, y, z); m.receiveShadow = true; m.userData.noBlock = true; g.add(m);
     });
   // a real ceiling, so the sky does not show over the walls
   const roof = new THREE.Mesh(new THREE.BoxGeometry(22.4, 0.3, 16.4), standard(0xf2eee6, { roughness: 1, metalness: 0 }));
-  roof.position.set(0, 5.15, 0); g.add(roof);
-  // window wall behind the camera, plus strip lights on the ceiling
-  const win = new THREE.Mesh(new THREE.PlaneGeometry(11, 3.2), standard(0x9db3c8, { emissive: 0x9db3c8, emissiveIntensity: tod === 'day' ? 1.0 : 0.22 }));
-  win.position.set(0, 2.9, 7.78); win.rotation.y = Math.PI; g.add(win);
+  roof.position.set(0, 5.15, 0); roof.userData.noBlock = true; g.add(roof);
+  // the street wall: glass either side of a doorway he can walk through
+  const glassMat = standard(0x9db3c8, { emissive: 0x9db3c8, emissiveIntensity: tod === 'day' ? 1.0 : 0.22 });
+  [[-6.2, 8.8], [6.2, 8.8]].forEach(([x, w]) => {
+    const win = new THREE.Mesh(new THREE.PlaneGeometry(w, 3.2), glassMat);
+    win.position.set(x, 2.9, 7.78); win.rotation.y = Math.PI; win.userData.noBlock = true; g.add(win);
+  });
+  const frameMat = standard(C.bright, { roughness: 0.6, metalness: 0.2 });
+  [[-1.75, 2.55], [1.75, 2.55], [0, 5.05]].forEach(([x, y]) => {
+    const post = new THREE.Mesh(new THREE.BoxGeometry(x === 0 ? 3.9 : 0.22, x === 0 ? 0.3 : 5.1, 0.5), frameMat);
+    post.position.set(x, y, 7.9); post.userData.noBlock = true; g.add(post);
+  });
+  const mat0 = new THREE.Mesh(new THREE.BoxGeometry(3.3, 0.04, 1.5), standard(0xd9d2c4, { roughness: 0.9 }));
+  mat0.position.set(0, 0.02, 7.1); mat0.userData.noBlock = true; g.add(mat0);
   for (let i = -1; i <= 1; i++) {
     const strip = new THREE.Mesh(new THREE.BoxGeometry(9, 0.1, 0.5), standard(C.bright, { emissive: C.bright, emissiveIntensity: 0.4 }));
-    strip.position.set(0, 4.96, i * 3.4); g.add(strip);
+    strip.position.set(0, 4.96, i * 3.4); strip.userData.noBlock = true; g.add(strip);
   }
   const lamp = new THREE.PointLight(0xffe9c8, industrial ? 15 : 24, 40, 2);
   lamp.position.set(0, 4.3, 0.5); g.add(lamp);
@@ -1720,11 +1737,24 @@ function buildInterior(k) {
 
   const plate = label(k.name || 'شركتي');
   plate.position.set(0, 4.55, -7.6); plate.scale.multiplyScalar(1.2);
-  g.add(plate);
+  plate.userData.noBlock = true; g.add(plate);
 
   // the wall board with this company's real numbers, and the staff on the floor
   addInfoBoard(g, k || {}, industrial ? 'factory' : 'office');
   interiorStaff(g, industrial ? 'factory' : 'office');
+
+  // everything in the room that is not the shell becomes something he walks
+  // around, measured from the real geometry rather than guessed from the layout
+  g.updateMatrixWorld(true);
+  interiorObstacles = [];
+  const box = new THREE.Box3();
+  g.traverse(o => {
+    if (!o.isMesh || o.userData.noBlock) return;
+    box.setFromObject(o);
+    const w = (box.max.x - box.min.x) / 2, d = (box.max.z - box.min.z) / 2;
+    if (w < 0.12 || d < 0.12) return;
+    interiorObstacles.push({ x: (box.max.x + box.min.x) / 2, z: (box.max.z + box.min.z) / 2, w: w + 0.3, d: d + 0.3 });
+  });
   return g;
 }
 
@@ -1792,6 +1822,39 @@ function frame() {
     for (const inst of crowdMeshes) inst.instanceMatrix.needsUpdate = true;
   }
 
+  // the people in the room: idle sway, the odd turn, and short walks between
+  // two spots, so a room with staff in it is never a still photograph
+  for (const m of interiorStaffMeshes) {
+    const st = m.userData.staff;
+    if (!st) continue;
+    if (st.to) {
+      const dx = st.to.x - m.position.x, dz = st.to.z - m.position.z;
+      const d = Math.hypot(dx, dz);
+      if (d < 0.12) { st.to = null; st.wait = 4 + Math.random() * 7; }
+      else {
+        const step = Math.min(d, dt * 0.85);
+        m.position.x += dx / d * step;
+        m.position.z += dz / d * step;
+        const face = Math.atan2(dx, dz);
+        let df = face - m.rotation.y;
+        while (df > Math.PI) df -= Math.PI * 2;
+        while (df < -Math.PI) df += Math.PI * 2;
+        m.rotation.y += df * Math.min(1, dt * 6);
+        m.position.y = 0.02 + Math.abs(Math.sin(t * 7 + st.seed)) * 0.035;
+      }
+    } else {
+      m.position.y = 0.02 + Math.abs(Math.sin(t * 1.5 + st.seed)) * 0.012;
+      m.rotation.y = st.ry + Math.sin(t * 0.45 + st.seed) * 0.4;
+      st.wait = (st.wait === undefined ? 3 + Math.random() * 6 : st.wait) - dt;
+      if (st.wait <= 0) {
+        const a = Math.random() * Math.PI * 2, r = 0.8 + Math.random() * 1.6;
+        st.to = { x: Math.max(-9.4, Math.min(9.4, st.home.x + Math.cos(a) * r)),
+                  z: Math.max(-6.4, Math.min(6.4, st.home.z + Math.sin(a) * r)) };
+        st.wait = undefined;
+      }
+    }
+  }
+
   // E toggles the car, edge-triggered
   if (keys.KeyE && !keyLatch.KeyE) carToggle();
   keyLatch.KeyE = !!keys.KeyE;
@@ -1842,7 +1905,8 @@ function frame() {
     // a fixed camera inside a room, for capture
     camera.position.set(camFreeze[0], camFreeze[1], camFreeze[2]);
     camera.lookAt(camFreeze[3], camFreeze[4], camFreeze[5]);
-  } else if (mode === 'city' && player) {
+  } else if ((mode === 'city' || mode === 'interior') && player) {
+    const indoors = mode === 'interior';
     const speed = ART.player.speed;
     let f = 0, s = 0;
     if (keys.KeyW || keys.ArrowUp) f += 1;
@@ -1858,10 +1922,13 @@ function frame() {
       const nx = player.position.x + (f * -sin + s * cos) * speed * dt;
       const nz = player.position.z + (f * -cos - s * sin) * speed * dt;
       let blocked = false;
-      for (const o of obstacles) {
+      for (const o of (indoors ? interiorObstacles : obstacles)) {
         if (Math.abs(nx - o.x) < o.w && Math.abs(nz - o.z) < o.d) { blocked = true; break; }
       }
-      if (!blocked && Math.abs(nx) < 230 && Math.abs(nz) < 230) { player.position.x = nx; player.position.z = nz; }
+      const inBounds = indoors
+        ? (Math.abs(nx) < 10.3 && (Math.abs(nz) < 7.3 || (nz > 0 && Math.abs(nx) < 1.65 && nz < 9)))
+        : (Math.abs(nx) < 230 && Math.abs(nz) < 230);
+      if (!blocked && inBounds) { player.position.x = nx; player.position.z = nz; }
       playerYawTarget = Math.atan2(-sin * f + cos * s, -cos * f - sin * s) + Math.PI;
       let dy = playerYawTarget - player.rotation.y;
       while (dy > Math.PI) dy -= Math.PI * 2;
@@ -1870,15 +1937,25 @@ function frame() {
     }
     walk(dt, moving);
 
-    const camDist = 8.2, camH = 4.6;
-    const wantX = player.position.x + Math.sin(yaw) * camDist;
-    const wantY = camH + pitch * 6;
-    const wantZ = player.position.z + Math.cos(yaw) * camDist;
+    // indoors the camera pulls back and rises, and stays inside the room so a
+    // wall never ends up between him and the lens
+    const camDist = indoors ? 6.4 : 8.2, camH = indoors ? 4.15 : 4.6;
+    let wantX = player.position.x + Math.sin(yaw) * camDist;
+    let wantY = camH + pitch * 6;
+    let wantZ = player.position.z + Math.cos(yaw) * camDist;
+    if (indoors) {
+      wantX = Math.max(-9.8, Math.min(9.8, wantX));
+      wantZ = Math.max(-6.9, Math.min(7.25, wantZ));
+      wantY = Math.max(wantY, 3.5);
+    }
     const k = 1 - Math.exp(-dt * 7);   // damped follow, so the camera trails him
     camera.position.x += (wantX - camera.position.x) * k;
     camera.position.y += (wantY - camera.position.y) * k;
     camera.position.z += (wantZ - camera.position.z) * k;
-    camera.lookAt(player.position.x, 1.55, player.position.z);
+    // indoors he looks a little ahead of himself, so the shot shows the room he
+    // is walking into instead of the floor at his feet
+    const ahead = indoors ? 2.4 : 0;
+    camera.lookAt(player.position.x - Math.sin(yaw) * ahead, indoors ? 1.5 : 1.55, player.position.z - Math.cos(yaw) * ahead);
     if (camPeek) {
       camera.position.set(player.position.x + camPeek[0], camPeek[1], player.position.z + camPeek[2]);
       camera.lookAt(player.position.x, camPeek[3], player.position.z);
@@ -1888,8 +1965,15 @@ function frame() {
     }
     if (playerShade) {
       playerShade.position.set(player.position.x, 0.03, player.position.z);
-      playerShade.visible = mode === 'city';
+      playerShade.visible = true;
     }
+
+    // the doorway is the way out: walk through it and he is on the street again
+    if (indoors && clock && clock.elapsedTime > doorLock && player.position.z > 6.5 && Math.abs(player.position.x) < 1.65) {
+      exit();
+    }
+
+    if (indoors) { renderer.render(scene, camera); return; }
 
     // the forecourt is a garage door
     const ng = !!(forecourt && Math.hypot(player.position.x - forecourt.x, player.position.z - forecourt.z) < 10.5);
@@ -2010,6 +2094,7 @@ export function stop() {
   renderer = null; scene = null; camera = null; player = null;
   cityGroup = null; interiorGroup = null; owned = []; obstacles = [];
   movers = []; peds = []; limbs = null; trafficGroup = null; interiorLive = [];
+  interiorObstacles = []; interiorStaffMeshes = []; streetSpot = null;
   mode = 'city'; nearId = null; insideId = null;
 }
 
@@ -2020,15 +2105,25 @@ export function enter(id) {
   const k = (window.__EBNY_COMPANIES || []).find(c => Number(c.id) === Number(id));
   if (interiorGroup) scene.remove(interiorGroup);
   interiorLive = [];
+  interiorStaffMeshes = [];
+  interiorObstacles = [];
   interiorGroup = buildInterior(k || { name: 'شركتي' });
   scene.add(interiorGroup);
   cityGroup.visible = false;
-  if (player) player.visible = false;
+  if (player) {
+    // remember where he stood on the pavement, so the way out puts him back there
+    streetSpot = { x: player.position.x, z: player.position.z, ry: player.rotation.y, yaw };
+    player.visible = true;
+    player.position.set(0, 0.12, 3.6);
+    player.rotation.y = Math.PI;          // facing into the room, not the door
+  }
+  yaw = 0;                                 // camera behind him, looking the same way
   mode = 'interior';
   insideId = Number(id);
+  doorLock = (clock ? clock.elapsedTime : 0) + 1.1;
   if (onCar) onCar(null);
-  camera.position.set(0, 3.4, 6.9);
-  camera.lookAt(0, 1.5, -2.6);
+  camera.position.set(0, 4.15, 6.9);
+  camera.lookAt(0, 1.5, 2.1);
   return true;
 }
 
@@ -2078,10 +2173,21 @@ export function carToggle() {
 
 export function exit() {
   if (!scene) return;
+  const wasInside = mode === 'interior';
   if (interiorGroup) { scene.remove(interiorGroup); interiorGroup = null; }
+  interiorObstacles = []; interiorStaffMeshes = [];
   if (cityGroup) cityGroup.visible = true;
-  if (player) player.visible = true;
+  if (player) {
+    player.visible = true;
+    if (wasInside && streetSpot) {
+      player.position.set(streetSpot.x, 0.12, streetSpot.z);
+      player.rotation.y = streetSpot.ry;
+      yaw = streetSpot.yaw;
+    }
+  }
+  streetSpot = null;
   mode = 'city'; insideId = null;
+  doorLock = (clock ? clock.elapsedTime : 0) + 1.1;
   if (onCar) onCar(null);
 }
 
@@ -2098,7 +2204,12 @@ export function setTimeOfDay(t) {
 }
 
 export function joystick(active, dx, dy) { joy.active = !!active; joy.dx = dx || 0; joy.dy = dy || 0; }
-export function current() { return { quality, timeOfDay: tod, mode, insideId, nearId, nearCar, carSpeed: Math.round(carSpeed * 3.6), fps: fpsShown, degraded }; }
+export function current() {
+  return { quality, timeOfDay: tod, mode, insideId, nearId, nearCar, carSpeed: Math.round(carSpeed * 3.6), fps: fpsShown, degraded,
+    hero: player ? { x: Math.round(player.position.x * 100) / 100, z: Math.round(player.position.z * 100) / 100, visible: player.visible } : null,
+    cam: camera ? { x: Math.round(camera.position.x * 100) / 100, y: Math.round(camera.position.y * 100) / 100, z: Math.round(camera.position.z * 100) / 100 } : null,
+    blockers: interiorObstacles.length, staff: interiorStaffMeshes.map(m => [Math.round(m.position.x * 10) / 10, Math.round(m.position.z * 10) / 10]) };
+}
 export const qualities = Object.keys(QUALITY);
 export const timesOfDay = Object.keys(ART).filter(k => k === 'day' || k === 'night');
 
