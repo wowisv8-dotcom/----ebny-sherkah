@@ -81,9 +81,15 @@ function home() {
     ['co', 'شركاتي', `${S.companies.length}`],
     ['mk', 'فرص السوق', S.openProposals ? `${S.openProposals} جديد` : '—'],
     ['news', 'الأخبار', S.unread ? `${S.unread} جديد` : '—'],
-    ['sh', 'شارك تانك', S.shark.canEnter ? 'متاح' : 'مقفول']
+    ['sh', 'شارك تانك', !S.companies.length ? 'محتاج شركة' : (S.shark.canEnter ? 'متاح' : 'مقفول')]
   ];
+  const firstRun = !S.companies.length && !localStorage.getItem('ebny.firstrun');
   return `${visitBanner()}
+  ${firstRun ? `<div class="card"><h3>إزاي اللعبة دي بتشتغل</h3>
+    <div>شركتك بتشتغل وإنت مش موجود، والفلوس بتتجمّع لوحدها. بس السوق فيه منافسين بيكبروا هما كمان، ونصيبك منه هو إيرادك.</div>
+    <div class="mut">تابع «السوق» تشوف مين سبقك ومين إنت سبقته.</div>
+    <div class="row"><button data-act="firstco">افتح أول شركة</button>
+    <button class="sec" data-act="firstdismiss">تمام</button></div></div>` : ''}
   <div class="card mood ${esc(S.mood.key)}"><div>${esc(S.mood.line)}</div></div>
 
   <div class="card hero"><div class="mut">رأس المال المتاح</div>
@@ -122,9 +128,20 @@ function companyCard(k) {
 
 function companies() {
   if (manageId) return manage();
-  const opts = Object.entries(S.sectors).map(([k, s]) => `<option value="${k}">${esc(s.name)} – ${fmt(s.setup)} ج.م</option>`).join('');
+  const cash = Number(S.user.cash);
+  // Cheapest first, and a sector he cannot pay for is shown with the reason and
+  // disabled, so the first thing the game ever says to a new player is never a
+  // rejection on submit.
+  const list = Object.entries(S.sectors).sort((a, b) => a[1].setup - b[1].setup);
+  const opts = list.map(([k, s]) => s.setup <= cash
+    ? `<option value="${k}">${esc(s.name)} — ${fmt(s.setup)} ج.م</option>`
+    : `<option value="${k}" disabled>${esc(s.name)} — ${fmt(s.setup)} ج.م (محتاج ${fmt(s.setup - cash)} زيادة)</option>`).join('');
+  const can = list.filter(([, s]) => s.setup <= cash).length;
+  const hint = can ? '' : `<div class="mut red">مش معاك تكلفة أي شركة دلوقتي. البيع أو الاستثمار هيفتح الطريق.</div>`;
   return `<div class="card"><h3>تأسيس شركة (${S.companies.length}/${S.maxCompanies})</h3>
-  <form data-form="company"><input name="name" placeholder="اسم الشركة" required maxlength="40"><select name="sector">${opts}</select><button>تأسيس</button></form></div>
+  ${hint}
+  <form data-form="company"><input name="name" placeholder="اسم الشركة" required maxlength="40"><select name="sector">${opts}</select><button>تأسيس</button></form>
+  <div class="mut">الشركة اللي تفتحها بتشتغل وإنت مش موجود، وبتكسب طول ما إنت بعيد. التكلفة بتتخصم مرة واحدة.</div></div>
   ${S.companies.map(companyCard).join('') || '<div class="mut">مفيش شركات لسه. ابدأ بواحدة صغيرة.</div>'}`;
 }
 
@@ -311,7 +328,9 @@ function shark() {
   const sh = S.shark; const s = sh.session;
   let h = '';
   if (!sh.canEnter) h += `<div class="alert">شارك تانك مقفول. تقدر تدخل تاني بعد: ${timeLeft(sh.nextAt)}</div>`;
-  else if (!S.companies.length) h += '<div class="alert">لازم يبقى عندك شركة الأول.</div>';
+  else if (!S.companies.length) h += `<div class="card"><h3>شارك تانك</h3>
+    <div class="mut">المستثمرين بيسمعوا صاحب شركة. افتح شركة الأول وبعدين ارجع هنا وقدّم مشروعك.</div>
+    <div class="row"><button data-act="firstco">افتح شركة</button></div></div>`;
   else {
     const opts = S.companies.map(k => `<option value="${k.id}">${esc(k.name)}</option>`).join('');
     const askOpts = Object.entries(S.askTypes).map(([k, v]) => `<option value="${k}">${esc(v.name)} — ${esc(v.note)}</option>`).join('');
@@ -585,6 +604,8 @@ document.addEventListener('click', async e => {
     case 'sellasset': return run(`/api/asset/${d.id}/sell`, {});
     case 'accept': return run('/api/shark/accept', { session_id: Number(d.sid), index: Number(d.idx) });
     case 'readall': return run('/api/news/read', { all: true });
+    case 'firstco': localStorage.setItem('ebny.firstrun', '1'); tab = 'co'; note = null; return render();
+    case 'firstdismiss': localStorage.setItem('ebny.firstrun', '1'); return render();
     case 'voicetoggle': VOICE.muted = !VOICE.muted; VOICE.save(); note = { ok: true, t: VOICE.muted ? 'الصوت مقفول' : 'الصوت شغال' }; return render();
     case 'ivload': try { SD = await api('/api/shark/deals'); note = null; } catch (e) { note = { ok: false, t: e.message }; } return render();
     case 'ivgo': {

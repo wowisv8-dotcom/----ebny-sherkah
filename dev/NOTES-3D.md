@@ -97,3 +97,14 @@ geometry and texture are untouched.
 - `investments.value_at_deal` marks the stake from the price paid, not book value.
 - Test scripts: /tmp/admintest.mjs (both directions), /tmp/settletest.mjs (silent member then settle),
   /tmp/ivshot.mjs (investor screen screenshots), /tmp/ordcheck.mjs (ordinary 403s).
+
+## Onboarding (20:08 deploy)
+- Companies tab: sectors sorted by setup; unaffordable ones render as `disabled` options with the shortfall in the label ("محتاج X زيادة"). No rejection on submit.
+- Shark tile on home reads "محتاج شركة" with no company; the shark tab shows a card with a button to the create form instead of the pitch form.
+- First-run card on home when `companies.length === 0` and `localStorage['ebny.firstrun']` is unset. One primary button (`data-act=firstco`, jumps to the companies tab) and one dismiss (`data-act=firstdismiss`). Both set the flag, so it shows once.
+- New `fresh` mood for a player with no company; the `calm` line assumed he was already running something.
+- Tested with a real registered account at 412x900 (Galaxy A05s size): no alerts on the first screen, created a company through the form, card gone on reload.
+
+## Test-account hygiene
+- Harness accounts are named `p5*` / `onb*` and get deleted after each run. `/tmp/cleanup.mjs` deletes every user except the keep list and their children in FK order, then prints an orphan check. Keep list: 5 (HASSAN) and 6 (احمد, a real signup, held pending a decision).
+- Do NOT sweep "rows with no user": shark venture pitches have `user_id NULL` by design and investments carry `shark_user_id` with `owner_user_id NULL` for generated founders. That is Hassan's portfolio.

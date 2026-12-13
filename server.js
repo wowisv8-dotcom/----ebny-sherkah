@@ -160,6 +160,10 @@ const MOODS = {
     'إحنا في المنطقة الحمرا. قلّل الفريق أو ارفع السعر، مش الاتنين في نفس اللحظة.',
     'دي مش نهاية الحكاية، دي فاتورة. سدّها واحدة واحدة.'
   ],
+  fresh: [
+    'معاك ٥٠ ألف. مش مبلغ يخوّف، بس كفاية تبدأ بيه صح.',
+    'لسه مفيش شركة. ابدأ بالصغيرة، والكبيرة بتيجي بعدين.'
+  ],
   calm: [
     'كل حاجة هادية النهاردة. الهدوء فرصة تراجع الأرقام.',
     'مفيش أخبار طارئة. وقت مناسب تبص على السعر والتسويق.',
@@ -773,7 +777,7 @@ async function buildState(c, uid, summary, ctx = {}) {
     sectors[k] = { name: s.name, setup: s.setup, rev: s.rev, rent: s.rent, cogs: s.cogs, elastic: ELASTICITY[k] ?? 1.1 };
   }
 
-  const mood = Number(u.cash) < 0 ? 'broke'
+  const mood = !companies.length ? 'fresh' : Number(u.cash) < 0 ? 'broke'
     : (summary && summary.net > 0 && summary.hours >= 0.25) ? 'celebrate'
     : (summary && summary.net < 0) || companies.some(k => Number(k.last_profit) < 0) ? 'encourage' : 'calm';
   const unlockedSet = new Set(achRows.map(r => r.code));
