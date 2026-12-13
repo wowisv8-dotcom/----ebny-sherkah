@@ -1292,6 +1292,119 @@ function buildGarage(assets) {
   return g;
 }
 
+// --- interior info boards -------------------------------------------------
+// Real numbers from the account, painted on a canvas and repainted when the
+// data changes, so a board never freezes at what it said when he walked in.
+let interiorLive = [];
+let boardClock = 0;
+const FACTORY_PRODUCT = {
+  industry: 'خط إنتاج المصنع',
+  food: 'خط إنتاج الأغذية',
+  clothes: 'خط إنتاج الملابس',
+  retail: 'مخزن البضاعة',
+  transport: 'ورشة الأسطول',
+  tech: 'غرفة الأجهزة'
+};
+
+function makeInfoBoard(w, h) {
+  const canvas = document.createElement('canvas');
+  canvas.width = 512; canvas.height = 256;
+  const ctx = canvas.getContext('2d');
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  const mesh = new THREE.Mesh(new THREE.PlaneGeometry(w, h), new THREE.MeshBasicMaterial({ map: tex }));
+  return { canvas, ctx, tex, mesh };
+}
+
+function paintBoard(b, lines) {
+  const { ctx, canvas } = b;
+  ctx.fillStyle = '#12151c';
+  ctx.fillRect(0, 0, canvas.width, canvas.height);
+  ctx.fillStyle = '#d4af37';
+  ctx.fillRect(0, 0, canvas.width, 5);
+  ctx.direction = 'rtl';
+  ctx.textAlign = 'right';
+  ctx.textBaseline = 'top';
+  let y = 24;
+  for (const l of lines) {
+    const size = l.size || 32;
+    ctx.font = `bold ${size}px Tahoma, Arial, sans-serif`;
+    ctx.fillStyle = l.color || '#f1eee5';
+    ctx.fillText(l.text, canvas.width - 22, y);
+    y += size + 16;
+  }
+  b.tex.needsUpdate = true;
+}
+
+function boardLines(kind, k) {
+  const roles = Object.values(k.staff || {}).reduce((a, b) => a + Number(b), 0);
+  const staff = Number(k.employees) || roles;   // hiring fills employees, roles fills staff
+  const profit = Math.round(Number(k.last_profit) || 0);
+  const money = n => Number(n || 0).toLocaleString('en-US');
+  const profitColor = profit < 0 ? '#e0736a' : '#8fd6a1';
+  if (kind === 'factory') {
+    return [
+      { text: FACTORY_PRODUCT[k.sector] || 'خط الإنتاج', size: 38, color: '#d4af37' },
+      { text: `على الخط: ${money(staff)} عامل`, size: 32 },
+      { text: `خطوط الإنتاج: ${money((k.sites && k.sites.factory) || 0)}`, size: 32 },
+      { text: `الربح/ساعة: ${money(profit)} ج.م`, size: 32, color: profitColor }
+    ];
+  }
+  return [
+    { text: `الفريق: ${money(staff)} موظف`, size: 34 },
+    { text: `الفروع: ${money((k.sites && k.sites.branch) || 0)}`, size: 34 },
+    { text: `الربح/ساعة: ${money(profit)} ج.م`, size: 34, color: profitColor },
+    { text: `قيمة الشركة: ${money(Math.round(Number(k.value) || 0))}`, size: 30, color: '#b9c2d0' }
+  ];
+}
+
+function addInfoBoard(g, k, kind) {
+  const b = makeInfoBoard(7.2, 3.4);
+  b.mesh.position.set(0, 2.55, -7.72);
+  g.add(b.mesh);
+  const entry = { id: Number(k && k.id), kind, board: b, sig: '' };
+  const first = (window.__EBNY_COMPANIES || []).find(c => Number(c.id) === entry.id) || k;
+  if (first) {
+    entry.sig = JSON.stringify([first.staff, first.sites, first.last_profit, first.value]);
+    paintBoard(b, boardLines(kind, first));
+  }
+  interiorLive.push(entry);
+}
+
+function tickBoards(dt) {
+  if (!interiorLive.length) return;
+  boardClock += dt;
+  if (boardClock < 1) return;
+  boardClock = 0;
+  const list = window.__EBNY_COMPANIES || [];
+  for (const it of interiorLive) {
+    const k = list.find(c => Number(c.id) === it.id);
+    if (!k) continue;
+    const sig = JSON.stringify([k.staff, k.sites, k.last_profit, k.value]);
+    if (sig === it.sig) continue;
+    it.sig = sig;
+    paintBoard(it.board, boardLines(it.kind, k));
+  }
+}
+
+// the people who work here: the same scanned figures, standing at their posts
+function interiorStaff(g, kind) {
+  if (!LIFE.ready || !LIFE.people.length) return;
+  const spots = kind === 'factory'
+    ? [[-4.6, -0.2, 1], [-1.6, -4.4, 0], [3.4, 1.4, 3]]
+    : [[-5.6, -5.4, 1], [0, -5.4, 1], [5.6, -5.4, 1], [3.4, 3.0, 2]];
+  spots.forEach(([x, z, i], n) => {
+    const model = LIFE.people[(i + n) % LIFE.people.length];
+    const mesh = new THREE.Mesh(model.geo, model.mat);
+    // 1 faces the camera (+z), 0 faces the wall, 2 faces the side
+    const ry = i === 1 ? Math.PI : i === 2 ? Math.PI / 2 : 0;
+    mesh.position.set(x, 0.02, z);
+    mesh.rotation.y = ry;
+    mesh.castShadow = true;
+    g.add(mesh);
+  });
+}
+
 function buildInterior(k) {
   const C = interiorPalette();
   const sector = k && k.sector ? String(k.sector) : '';
@@ -1325,8 +1438,12 @@ function buildInterior(k) {
   else officeFurniture(g, C);
 
   const plate = label(k.name || 'شركتي');
-  plate.position.set(0, 4.2, -7.6); plate.scale.multiplyScalar(1.5);
+  plate.position.set(0, 4.55, -7.6); plate.scale.multiplyScalar(1.2);
   g.add(plate);
+
+  // the wall board with this company's real numbers, and the staff on the floor
+  addInfoBoard(g, k || {}, industrial ? 'factory' : 'office');
+  interiorStaff(g, industrial ? 'factory' : 'office');
   return g;
 }
 
@@ -1349,6 +1466,7 @@ function frame() {
 
   // world animation runs in both walking and driving
   driveTraffic(dt);
+  tickBoards(dt);
   for (const p of peds) {
     p.phase += dt * p.speed;
     const walk = p.speed * dt * p.dir;
@@ -1558,7 +1676,7 @@ export function stop() {
   }
   renderer = null; scene = null; camera = null; player = null;
   cityGroup = null; interiorGroup = null; owned = []; obstacles = [];
-  movers = []; peds = []; limbs = null; trafficGroup = null;
+  movers = []; peds = []; limbs = null; trafficGroup = null; interiorLive = [];
   mode = 'city'; nearId = null; insideId = null;
 }
 
@@ -1568,6 +1686,7 @@ export function enter(id) {
   if (!o || !scene) return false;
   const k = (window.__EBNY_COMPANIES || []).find(c => Number(c.id) === Number(id));
   if (interiorGroup) scene.remove(interiorGroup);
+  interiorLive = [];
   interiorGroup = buildInterior(k || { name: 'شركتي' });
   scene.add(interiorGroup);
   cityGroup.visible = false;
@@ -1583,6 +1702,7 @@ export function enter(id) {
 export function enterGarage() {
   if (!scene || mode !== 'city') return false;
   if (interiorGroup) { scene.remove(interiorGroup); interiorGroup = null; }
+  interiorLive = [];
   interiorGroup = buildGarage(propsIn);
   scene.add(interiorGroup);
   cityGroup.visible = false;
