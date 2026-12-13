@@ -66,6 +66,13 @@ const onRoad = (x, z) => distToLine(x) < ROADW / 2 - 0.5 || distToLine(z) < ROAD
 let renderer, scene, camera, clock, raf = 0;
 let cityGroup, interiorGroup, player, keys = {}, owned = [], obstacles = [];
 let movers = [], peds = [], limbs = null, walkPhase = 0;
+let crowdWalkers = [], crowdMeshes = [], crowdUs = [], HERO_U = null;
+let heroPhase = 0, heroAmp = 0;
+let camPeek = null, camFreeze = null;   // debug cameras for animation capture
+let poseLock = null;
+const HERO_STRIDE = 3.05;        // metres per full cycle at the hero's pace
+const CROWD_SWING = 0.5, CROWD_SPEED = 1.35;
+const crowdM4 = new THREE.Matrix4(), crowdQ = new THREE.Quaternion(), crowdV = new THREE.Vector3(), crowdS = new THREE.Vector3(), CROWD_UP = new THREE.Vector3(0, 1, 0);
 let streetThings = [];   // trees and street furniture, so people do not stand inside them
 let trafficGroup = null;
 let playerShade = null;
@@ -212,6 +219,84 @@ const gltfLoader = new GLTFLoader();
 const LIFE = { people: [], hero: null, ready: false, crowd: null };
 const TAXI = { scene: null };
 const CROWD = { low: 12, medium: 22, high: 30 };
+// ---------------------------------------------------------------------------
+// WALK — the scans are single fused meshes with no skeleton, so instead of
+// cutting them into parts (which opens a gap at every joint) each vertex is
+// rotated about analytic hip, knee and shoulder pivots in the vertex shader,
+// with smooth blend weights, so the surface bends rather than tears. No extra
+// draw calls, and the scanned geometry and texture are untouched.
+const WALK_FUNCS = `
+vec3 wkRotX(vec3 p, float a) { float c = cos(a), s = sin(a); return vec3(p.x, c * p.y - s * p.z, s * p.y + c * p.z); }
+vec3 wkRotY(vec3 p, float a) { float c = cos(a), s = sin(a); return vec3(c * p.x + s * p.z, p.y, -s * p.x + c * p.z); }
+`;
+const WALK_DECL = `
+uniform float uPhase; uniform float uAmp; uniform float uIdle;
+uniform float uHipY; uniform float uKneeY; uniform float uShY; uniform float uShX;
+uniform float uSwing; uniform float uKnee; uniform float uArm; uniform float uLean; uniform float uFront;
+`;
+const WALK_BODY = `
+  vec3 wo = position;
+  float wph = uPhase + WPH;
+  float wleg = wph + (wo.x > 0.0 ? 0.0 : 3.14159265);
+  float wamp = uAmp;
+  float wlegW = smoothstep(uHipY + 0.14, uHipY - 0.05, wo.y);
+  float wkneeW = smoothstep(uKneeY + 0.10, uKneeY - 0.04, wo.y);
+  float whipA = -sin(wleg) * uSwing * wlegW * wamp * uFront;
+  vec3 whipP = vec3(0.0, uHipY, 0.0);
+  transformed = wkRotX(transformed - whipP, whipA) + whipP;
+  vec3 wkneeP = wkRotX(vec3(0.0, uKneeY, 0.0) - whipP, whipA) + whipP;
+  float wkneeA = max(0.0, sin(wleg + 1.15)) * uKnee * wkneeW * wamp * uFront;
+  transformed = wkRotX(transformed - wkneeP, wkneeA) + wkneeP;
+  // the arm band needs a floor as well as a ceiling: without one the outer edge
+  // of the feet and the shoe soles get dragged along with the hands
+  float warmW = smoothstep(uShX - 0.01, uShX + 0.075, abs(wo.x))
+              * smoothstep(uShY + 0.10, uShY - 0.03, wo.y)
+              * smoothstep(uHipY - 0.34, uHipY - 0.16, wo.y);
+  float warmA = sin(wleg) * uArm * warmW * wamp * uFront;
+  vec3 wshP = vec3(wo.x < 0.0 ? -uShX : uShX, uShY, 0.0);
+  transformed = wkRotX(transformed - wshP, warmA) + wshP;
+  float wupW = smoothstep(uHipY - 0.05, uShY + 0.15, wo.y);
+  transformed = wkRotY(transformed, sin(wph) * 0.05 * wupW * wamp);
+  transformed = wkRotX(transformed - whipP, uLean * wupW * wamp * uFront) + whipP;
+  float widle = 1.0 - clamp(wamp, 0.0, 1.0);
+  transformed = wkRotY(transformed, sin(uIdle * 0.7) * 0.03 * wupW * widle);
+  transformed.y += sin(uIdle * 1.5) * 0.005 * wupW * widle;
+`;
+
+function walkUniforms(m) {
+  return {
+    uPhase: { value: 0 }, uAmp: { value: 0 }, uIdle: { value: 0 },
+    uHipY: { value: m.hipY }, uKneeY: { value: m.kneeY },
+    uShY: { value: m.shY }, uShX: { value: m.shX },
+    uSwing: { value: m.swing }, uKnee: { value: m.knee },
+    uArm: { value: m.arm }, uLean: { value: m.lean },
+    uFront: { value: m.front }
+  };
+}
+
+// patch a material so its vertices follow the walk rig. Guarded, because the
+// hero's body and his cloth pieces share materials.
+function walkify(mat, U, instanced) {
+  if (!mat || mat.userData.walkU) return mat;
+  mat.userData.walkU = U;
+  mat.onBeforeCompile = shader => {
+    Object.assign(shader.uniforms, U);
+    shader.vertexShader = WALK_FUNCS + WALK_DECL +
+      (instanced ? 'attribute float aPhaseOff;\n#define WPH aPhaseOff\n' : '#define WPH 0.0\n') +
+      shader.vertexShader;
+    shader.vertexShader = shader.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n' + WALK_BODY);
+  };
+  mat.customProgramCacheKey = () => (instanced ? 'walk-inst' : 'walk-obj');
+  mat.needsUpdate = true;
+  return mat;
+}
+
+// the shadow pass needs the same deformation or the shadow keeps the standing pose
+function walkDepth(U, instanced) {
+  const d = new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking });
+  return walkify(d, U, instanced);
+}
+
 
 function glb(url) {
   return new Promise(res => gltfLoader.load(url, g => res(g), undefined, () => res(null)));
@@ -231,7 +316,7 @@ function bakeGLB(gltf) {
   geo.computeBoundingBox();
   const mat = mesh.material;
   if (mat && mat.isMeshStandardMaterial) { mat.metalness = 0; mat.roughness = 0.88; mat.side = THREE.FrontSide; }
-  return { geo, mat, front: -1, tall: geo.boundingBox.max.y - geo.boundingBox.min.y };
+  return { geo, mat, front: -1, yMin: geo.boundingBox.min.y, tall: geo.boundingBox.max.y - geo.boundingBox.min.y };
 }
 
 // glTF forward is -Z, but toes stick out on the front side, so measure it.
@@ -297,6 +382,7 @@ function crowdSpots() {
 function buildCrowd() {
   const g = new THREE.Group();
   const q = QUALITY[quality] || QUALITY.medium;
+  crowdWalkers = []; crowdMeshes = []; crowdUs = [];
   if (!LIFE.ready) {
     // placeholder figures until the scans finish loading
     const r = rnd(77);
@@ -317,21 +403,67 @@ function buildCrowd() {
   spots.forEach(s => byModel[s.m % LIFE.people.length].push(s));
   const m4 = new THREE.Matrix4(), qt = new THREE.Quaternion(), v = new THREE.Vector3(), sc = new THREE.Vector3();
   const up = new THREE.Vector3(0, 1, 0);
+  const cadence = CROWD_SPEED / (4 * 0.85 * Math.sin(CROWD_SWING));   // cycles per second
   LIFE.people.forEach((model, i) => {
     const list = byModel[i];
     if (!list.length) return;
-    const inst = new THREE.InstancedMesh(model.geo, model.mat, list.length);
+    const h = model.tall || 1.75, y0 = model.yMin || 0;
+    const U = walkUniforms({
+      hipY: y0 + h * 0.56, kneeY: y0 + h * 0.30, shY: y0 + h * 0.83, shX: h * 0.115,
+      swing: CROWD_SWING, knee: 0.9, arm: 0.42, lean: 0.02,
+      front: model.front === -1 ? -1 : 1
+    });
+    crowdUs.push(U);
+    // a private copy of the geometry, because the per-instance phase lives on it
+    const geo = model.geo.clone();
+    const offs = new Float32Array(list.length);
+    list.forEach((s, k) => { offs[k] = rnd(i * 31 + k * 7 + 3)() * Math.PI * 2; });
+    geo.setAttribute('aPhaseOff', new THREE.InstancedBufferAttribute(offs, 1));
+    const mat = walkify(model.mat.clone(), U, true);
+    const inst = new THREE.InstancedMesh(geo, mat, list.length);
     inst.castShadow = !!q.shadows;
     inst.receiveShadow = false;
     inst.frustumCulled = false;
+    if (q.shadows) inst.customDepthMaterial = walkDepth(U, true);
+    const flip = model.front === -1 ? Math.PI : 0;
+    const r = rnd(900 + i * 13);
     list.forEach((s, k) => {
-      v.set(s.x, 0.11, s.z);
-      qt.setFromAxisAngle(up, s.ry + (model.front === -1 ? Math.PI : 0));
+      // people walk the pavement, parallel to the nearest road, on the block they
+      // were already standing on. The segment never crosses a road.
+      const axis = Math.abs(s.x - Math.round(s.x / CELL) * CELL) > Math.abs(s.z - Math.round(s.z / CELL) * CELL) ? 'x' : 'z';
+      const base = axis === 'x' ? s.x : s.z;
+      const perp = axis === 'x' ? s.z : s.x;
+      const k0 = Math.floor(base / CELL);
+      const lo = Math.max(base - 11, k0 * CELL + ROADW / 2 + 1.4);
+      const hi = Math.min(base + 11, (k0 + 1) * CELL - ROADW / 2 - 1.4);
+      const w = {
+        inst, i: k, axis, perp, base, s: s.s, flip, y0: y0 + 0.11,
+        speed: CROWD_SPEED, dir: r() < 0.5 ? -1 : 1,
+        tMin: Math.min(lo - base, -1.2), tMax: Math.max(hi - base, 1.2),
+        t: (lo - base) + r() * Math.max(1, hi - lo)
+      };
+      // do not walk through a tree, a lamp post or a parked car
+      for (const th of streetThings) {
+        const pth = axis === 'x' ? th.z : th.x;
+        const ath = axis === 'x' ? th.x : th.z;
+        if (Math.abs(pth - perp) > 1.0) continue;
+        const at = ath - base;
+        if (at > w.tMin && at < w.tMax) {
+          if (at > 0) w.tMax = Math.max(w.tMin + 1.0, at - 1.0);
+          else w.tMin = Math.min(w.tMax - 1.0, at + 1.0);
+        }
+      }
+      w.t = Math.max(w.tMin, Math.min(w.tMax, w.t));
+      w.ry = w.ryT = (axis === 'x' ? (w.dir > 0 ? Math.PI / 2 : -Math.PI / 2) : (w.dir > 0 ? 0 : Math.PI));
+      crowdWalkers.push(w);
+      v.set(axis === 'x' ? base + w.t : perp, y0 + 0.11, axis === 'x' ? perp : base + w.t);
+      qt.setFromAxisAngle(up, w.ry + flip);
       sc.setScalar(s.s);
       m4.compose(v, qt, sc);
       inst.setMatrixAt(k, m4);
     });
     inst.instanceMatrix.needsUpdate = true;
+    crowdMeshes.push(inst);
     g.add(inst);
   });
   return g;
@@ -428,15 +560,21 @@ function buildHero(model) {
   g.add(body);
 
   // pieces that sit in clear air, measured off the mesh itself
-  let footL = [9, -9], footR = [9, -9], fz0 = 9, fz1 = -9;
+  let footL = [9, -9], footR = [9, -9], fzL = [9, -9], fzR = [9, -9];
   let hx = 0, hz = 0, hipY = 1, nk = 0, neckY = 1.57;
   let wrL = null, wrR = null, neckN = 0;
   for (let i = 0; i < pos.count; i++) {
     const x = pos.getX(i), y = pos.getY(i), z = pos.getZ(i);
     if (y < 0.075) {
-      fz0 = Math.min(fz0, z); fz1 = Math.max(fz1, z);
-      if (x < 0) { footL[0] = Math.min(footL[0], x); footL[1] = Math.max(footL[1], x); }
-      else { footR[0] = Math.min(footR[0], x); footR[1] = Math.max(footR[1], x); }
+      // each foot is measured on its own: the scan is posed with one foot
+      // forward, so one shared z span puts each sole half a step off its shoe
+      if (x < 0) {
+        footL[0] = Math.min(footL[0], x); footL[1] = Math.max(footL[1], x);
+        fzL[0] = Math.min(fzL[0], z); fzL[1] = Math.max(fzL[1], z);
+      } else {
+        footR[0] = Math.min(footR[0], x); footR[1] = Math.max(footR[1], x);
+        fzR[0] = Math.min(fzR[0], z); fzR[1] = Math.max(fzR[1], z);
+      }
     }
     if (y > 0.96 && y < 1.03) { hx = Math.max(hx, Math.abs(x)); hz = Math.max(hz, Math.abs(z)); hipY = y; }
     if (y > 1.585 && y < 1.635) { nk += Math.abs(x); neckN++; neckY = y; }
@@ -447,10 +585,11 @@ function buildHero(model) {
       else { rec.x += x; rec.y += y; rec.z += z; rec.n++; }
     }
   }
-  [[footL], [footR]].forEach(([span]) => {
+  [[footL, fzL], [footR, fzR]].forEach(([span, fz]) => {
     const w = Math.max(0.09, span[1] - span[0] + 0.04);
-    const sole = new THREE.Mesh(new THREE.BoxGeometry(w, 0.035, Math.max(0.2, fz1 - fz0 + 0.06)), soleMat);
-    sole.position.set((span[0] + span[1]) / 2, 0.018, (fz0 + fz1) / 2);
+    const l = Math.max(0.2, fz[1] - fz[0] + 0.05);
+    const sole = new THREE.Mesh(new THREE.BoxGeometry(w, 0.035, l), soleMat);
+    sole.position.set((span[0] + span[1]) / 2, 0.018, (fz[0] + fz[1]) / 2);
     sole.castShadow = true;
     g.add(sole);
   });
@@ -486,6 +625,25 @@ function buildHero(model) {
   const tag = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.018, 0.01), goldMat);
   tag.position.set(0.08, 1.3, front * (hz + 0.018));
   g.add(tag);
+
+  // the walk rig works on body-space positions, so every loose piece bakes its
+  // own transform into its geometry and shares the body's uniform set
+  HERO_U = walkUniforms({
+    hipY, kneeY: hipY * 0.50, shY: 1.44, shX: 0.185,
+    swing: 0.78, knee: 1.0, arm: 0.62, lean: 0.10, front
+  });
+  const bodyMats = Array.isArray(body.material) ? body.material : [body.material];
+  bodyMats.forEach(m => walkify(m, HERO_U, false));
+  body.customDepthMaterial = walkDepth(HERO_U, false);
+  g.children.forEach(c => {
+    if (c === body || !c.geometry) return;
+    c.updateMatrix();
+    c.geometry = c.geometry.clone().applyMatrix4(c.matrix);
+    c.position.set(0, 0, 0);
+    c.rotation.set(0, 0, 0);
+    c.scale.set(1, 1, 1);
+    if (c.material) walkify(c.material, HERO_U, false);
+  });
 
   g.position.y = -0.09;
   return g;
@@ -644,10 +802,25 @@ function makePlayer() {
 
 function walk(t, moving) {
   const hero = player && player.userData.hero;
-  if (hero) {
-    walkPhase = moving ? walkPhase + t * 9 : 0;
-    hero.position.y = -0.09 + (moving ? Math.abs(Math.sin(walkPhase)) * 0.035 : 0);
-    hero.rotation.z = moving ? Math.sin(walkPhase) * 0.018 : 0;
+  if (hero && HERO_U && poseLock) {
+    HERO_U.uPhase.value = poseLock[0]; HERO_U.uAmp.value = poseLock[1]; HERO_U.uIdle.value = clock ? clock.elapsedTime : 0;
+    return;
+  }
+  if (hero && HERO_U) {
+    // phase comes from distance travelled, not from the clock: the feet then
+    // move at the speed of the ground and nothing skates
+    const cad = ART.player.speed / HERO_STRIDE;
+    if (moving) heroPhase += t * Math.PI * 2 * cad;
+    else {
+      // settle the legs together instead of freezing mid-stride
+      const rest = Math.round(heroPhase / Math.PI) * Math.PI;
+      heroPhase += (rest - heroPhase) * Math.min(1, t * 6);
+    }
+    heroAmp += ((moving ? 1 : 0) - heroAmp) * Math.min(1, t * 12);
+    HERO_U.uPhase.value = heroPhase;
+    HERO_U.uAmp.value = heroAmp;
+    HERO_U.uIdle.value = clock ? clock.elapsedTime : 0;
+    hero.position.y = -0.09 + heroAmp * 0.024 * (0.5 - 0.5 * Math.cos(heroPhase * 2));
   }
   if (!limbs) return;
   walkPhase = moving ? walkPhase + t * 9 : 0;
@@ -1577,6 +1750,32 @@ function frame() {
       legs[0].rotation.x = sw; legs[1].rotation.x = -sw;
     }
   }
+  // the crowd walks the pavement: the instance matrix carries them, the shader
+  // cycles their legs from the same clock, so nothing glides
+  if (crowdWalkers.length) {
+    const cadence = CROWD_SPEED / (4 * 0.85 * Math.sin(CROWD_SWING));
+    for (const u of crowdUs) { u.uPhase.value = t * Math.PI * 2 * cadence; u.uAmp.value = 1; u.uIdle.value = t; }
+    for (const w of crowdWalkers) {
+      w.t += w.speed * w.dir * dt;
+      if (w.t >= w.tMax) { w.t = w.tMax; w.dir = -1; }
+      else if (w.t <= w.tMin) { w.t = w.tMin; w.dir = 1; }
+      const want = w.axis === 'x' ? (w.dir > 0 ? Math.PI / 2 : -Math.PI / 2) : (w.dir > 0 ? 0 : Math.PI);
+      if (want !== w.ryT) w.ryT = want;
+      let d = w.ryT - w.ry;
+      while (d > Math.PI) d -= Math.PI * 2;
+      while (d < -Math.PI) d += Math.PI * 2;
+      w.ry += d * Math.min(1, dt * 6);          // ease the turn, never snap
+      const x = w.axis === 'x' ? w.base + w.t : w.perp;
+      const z = w.axis === 'x' ? w.perp : w.base + w.t;
+      crowdV.set(x, w.y0, z);
+      crowdQ.setFromAxisAngle(CROWD_UP, w.ry + w.flip);
+      crowdS.setScalar(w.s);
+      crowdM4.compose(crowdV, crowdQ, crowdS);
+      w.inst.setMatrixAt(w.i, crowdM4);
+    }
+    for (const inst of crowdMeshes) inst.instanceMatrix.needsUpdate = true;
+  }
+
   // E toggles the car, edge-triggered
   if (keys.KeyE && !keyLatch.KeyE) carToggle();
   keyLatch.KeyE = !!keys.KeyE;
@@ -1660,6 +1859,13 @@ function frame() {
     camera.position.y += (wantY - camera.position.y) * k;
     camera.position.z += (wantZ - camera.position.z) * k;
     camera.lookAt(player.position.x, 1.55, player.position.z);
+    if (camPeek) {
+      camera.position.set(player.position.x + camPeek[0], camPeek[1], player.position.z + camPeek[2]);
+      camera.lookAt(player.position.x, camPeek[3], player.position.z);
+    } else if (camFreeze) {
+      camera.position.set(camFreeze[0], camFreeze[1], camFreeze[2]);
+      camera.lookAt(camFreeze[3], camFreeze[4], camFreeze[5]);
+    }
     if (playerShade) {
       playerShade.position.set(player.position.x, 0.03, player.position.z);
       playerShade.visible = mode === 'city';
@@ -1877,7 +2083,20 @@ export const timesOfDay = Object.keys(ART).filter(k => k === 'day' || k === 'nig
 if (typeof window !== 'undefined') {
   setTimeout(loadLife, 0);
   window.EBNY3D = { start, stop, enter, exit, enterGarage, carToggle, setQuality, setTimeOfDay, joystick, current, qualities, timesOfDay,
-    traffic: () => movers.map(m => ({ x: +m.mesh.position.x.toFixed(1), z: +m.mesh.position.z.toFixed(1), v: +m.speed.toFixed(1), parts: m.mesh.children.length })) };
+    traffic: () => movers.map(m => ({ x: +m.mesh.position.x.toFixed(1), z: +m.mesh.position.z.toFixed(1), v: +m.speed.toFixed(1), parts: m.mesh.children.length })),
+    peek: (x, y, z, ty) => { camPeek = x == null ? null : [x, y, z, ty]; },
+    freeze: (p, t) => { camFreeze = p == null ? null : [p[0], p[1], p[2], t[0], t[1], t[2]]; },
+    hero: () => ({ phase: HERO_U ? +HERO_U.uPhase.value.toFixed(2) : null, amp: HERO_U ? +HERO_U.uAmp.value.toFixed(2) : null,
+      y: player && player.userData.hero ? +player.userData.hero.position.y.toFixed(3) : null }),
+    pose: (ph, amp) => { poseLock = ph == null ? null : [ph, amp]; },
+    parts: () => (player && player.userData.hero ? player.userData.hero.children.map((c, i) => {
+      if (c.geometry && !c.geometry.boundingBox) c.geometry.computeBoundingBox();
+      const b = c.geometry && c.geometry.boundingBox;
+      return { i, mat: c.material && c.material.color ? '#' + c.material.color.getHexString() : String(c.material && c.material.type),
+        walk: !!(c.material && c.material.userData && c.material.userData.walkU),
+        bb: b ? [b.min.toArray().map(v => +v.toFixed(2)), b.max.toArray().map(v => +v.toFixed(2))] : null };
+    }) : []),
+    crowd: () => crowdWalkers.map(w => ({ x: +(w.axis === 'x' ? w.base + w.t : w.perp).toFixed(2), z: +(w.axis === 'x' ? w.perp : w.base + w.t).toFixed(2), axis: w.axis, dir: w.dir })) };
   window.dispatchEvent(new Event('ebny3d-ready'));
 
   window.addEventListener('keydown', e => { keys[e.code] = true; });

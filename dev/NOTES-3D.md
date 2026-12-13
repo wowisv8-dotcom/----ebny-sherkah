@@ -46,3 +46,36 @@ A full local checkpoint of this state exists as git commit `135935f` on `main` i
 
 ## Traffic (live since 11:51)
 `buildTraffic()` / `driveTraffic()` in `public/3d.js`. Four loops of four junction waypoints around the blocks nearest the spawn; each car holds a 3.1 m lane offset on its right, drives to the next waypoint, eases through corners, and stops for anything in a look-ahead cone (other movers, the player's car, the player on foot). No pathfinding, no physics. Counts are 3/5/7 by preset and the taxi is the lead car on medium and high once its model has loaded (`refreshTraffic()` is called from the asset loader). `window.EBNY3D.traffic()` returns live positions and speeds for verification.
+
+## Harness gotcha (2026-12-13)
+`/tmp/shoot6.mjs` writes the low-preset shot to a fixed path `/downloads/local-city-low.png`.
+Running a "before" build after an "after" build therefore overwrites the after-low image and
+produces a pair of identical files. It now also writes a timestamped copy (`/downloads/low-<ms>.png`).
+When producing before/after pairs, copy each shot to its final name immediately after the run,
+before building the other version.
+
+## Walk rig (2026-12-13)
+The scans have no skeleton (hero-body.glb is one mesh, 16,625 tris, no skins or animations;
+person-01..06 are ~1,290 tris each, same). Cutting them into limbs opens gaps at the joints, so
+`public/3d.js` carries a procedural rig in the vertex shader: WALK_FUNCS / WALK_DECL / WALK_BODY
+plus `walkUniforms`, `walkify` and `walkDepth`. Each vertex is rotated about analytic hip, knee and
+shoulder pivots with smooth weights, so the surface bends instead of tearing and the scanned
+geometry and texture are untouched.
+
+- Hero: `HERO_U` in `buildHero`, phase advanced from distance travelled (`heroPhase`, HERO_STRIDE
+  3.05 m per cycle) so the feet match the ground. Idle eases the phase back to legs-together and
+  adds a slow sway; `walk()` in the city branch drives it. The loose pieces (soles, cuffs, collar,
+  buckle, zip, tag) have their transform baked into their geometry so they live in body space like
+  the body, and every hero material shares HERO_U. Body shadow uses `walkDepth(HERO_U, false)`.
+- Crowd: `buildCrowd` clones each model's geometry (per-instance `aPhaseOff` attribute) and
+  material, walkifies them, and registers walkers in `crowdWalkers`. The frame loop moves the
+  instance matrices along a pavement segment that never crosses a road and eases the turn-around.
+  `crowdUs` holds one uniform set per model; the frame loop sets uPhase/uAmp/uIdle for all of them.
+- Two weight bugs worth remembering: the shader must declare every uniform itself (onBeforeCompile
+  does not), and the arm band needs a lower y bound as well as an upper one, otherwise the outer
+  edge of the feet and the shoe soles get dragged by the hands and stretch into skis.
+- Debug hooks on window.EBNY3D: `peek(x,y,z,ty)` rides a camera with the hero, `freeze(p,t)` pins a
+  world camera, `pose(phase,amp)` locks the hero's cycle, `hero()`, `crowd()`, `parts()`.
+- Harness: `/tmp/shootwalk.mjs` shoots hero-walk-1..6.png from a fixed side camera, an idle frame,
+  a pedestrian mid-stride and the low preset fps. Beware: `p.phase`-style screenshots need the
+  keydown via CDP Input.dispatchKeyEvent, the on-page `keys` map is what the game reads.
