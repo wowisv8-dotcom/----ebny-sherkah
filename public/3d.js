@@ -23,8 +23,8 @@ const QUALITY = {
 // ---------------------------------------------------------------------------
 const ART = {
   day: {
-    sky: 0x8fb6dd, fog: 0xd3dee9, ground: 0x5d636b, pavement: 0x9aa1a9,
-    road: 0x6a7078, line: 0xfff4d4,
+    sky: 0x8fb6dd, skyTop: 0x5e93c9, skyHorizon: 0xdfe4e6, fog: 0xdde3e6, ground: 0x5d636b, pavement: 0x9aa1a9,
+    road: 0x5b6169, line: 0xf2ece0,
     building: [0xeceef1, 0xdadde1, 0xc7cbd1, 0xb9bec6],
     ownedWall: 0x8a6a3f, trim: 0xd4af37,
     window: 0x7f8b99, windowLit: 0xffe9b8,
@@ -36,7 +36,7 @@ const ART = {
     pool: 0x37bfb4, houseWall: 0xf4eee3, houseRoof: 0xb8a794, garden: 0x6f8f5a
   },
   night: {
-    sky: 0x141d2b, fog: 0x16202e, ground: 0x1c222b, pavement: 0x2a313b,
+    sky: 0x141d2b, skyTop: 0x0b1420, skyHorizon: 0x22303f, fog: 0x1a2635, ground: 0x1c222b, pavement: 0x2a313b,
     road: 0x171c23, line: 0xd4af37,
     building: [0x2b3140, 0x242a36, 0x333a49, 0x1f2531],
     ownedWall: 0x4a3620, trim: 0xd4af37,
@@ -49,8 +49,8 @@ const ART = {
     pool: 0x1d7f7a, houseWall: 0x3a342c, houseRoof: 0x241f19, garden: 0x233020
   },
   light: {
-    day: { hemiSky: 0xf2f8ff, hemiGround: 0x9a9078, hemi: 2.2, ambient: 0.75, sun: 0xfff6e2, sunI: 2.4, sunPos: [58, 86, 34] },
-    night: { hemiSky: 0x4a5f7a, hemiGround: 0x1a1408, hemi: 0.9, ambient: 0.25, sun: 0xffe2b0, sunI: 0.7, sunPos: [-40, 60, -20] }
+    day: { hemiSky: 0xf2f8ff, hemiGround: 0x9a9078, hemi: 1.9, ambient: 0.6, sun: 0xfff1d6, sunI: 2.7, sunPos: [72, 54, 44] },
+    night: { hemiSky: 0x3c5170, hemiGround: 0x141009, hemi: 0.75, ambient: 0.2, sun: 0xa8bede, sunI: 0.55, sunPos: [-70, 34, -46] }
   },
   shadows: { low: false, medium: true, high: true },
   shadowSize: { medium: 1024, high: 2048 },
@@ -68,16 +68,92 @@ let cityGroup, interiorGroup, player, keys = {}, owned = [], obstacles = [];
 let movers = [], peds = [], limbs = null, walkPhase = 0;
 let streetThings = [];   // trees and street furniture, so people do not stand inside them
 let trafficGroup = null;
+let playerShade = null;
 let playerCar = null, carWheels = [], carSpeed = 0, carHeading = 0, nearCar = false, keyLatch = {};
 let onCar = null, wasOnRoad = true, kerbShake = 0, propsIn = [];
 let forecourt = null, nearGarage = false, onGarage = null;
 let quality = 'medium', tod = 'day', mode = 'city', insideId = null, nearId = null;
 let container = null, onNear = null, onReady = null, onFps = null;
-let yaw = 0, pitch = -0.16, dragging = false, lastX = 0, lastY = 0, touchId = null;
+let yaw = 0, pitch = -0.16, dragging = false, lastX = 0, lastY = 0, touchId = null, playerYawTarget = 0;
 let joy = { active: false, dx: 0, dy: 0 };
 let FLAT = false, P = ART.day;
 
 const rnd = seed => () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+const hexOf = n => '#' + n.toString(16).padStart(6, '0');
+// a few percent of drift per building kills the plastic look
+function tint(col, k) {
+  const r = Math.min(255, Math.round(((col >> 16) & 255) * k));
+  const g = Math.min(255, Math.round(((col >> 8) & 255) * k));
+  const b = Math.min(255, Math.round((col & 255) * k));
+  return (r << 16) | (g << 8) | b;
+}
+
+let contactTex = null;
+function contactShadowTexture() {
+  if (contactTex) return contactTex;
+  const c = document.createElement('canvas');
+  c.width = c.height = 64;
+  const x = c.getContext('2d');
+  const grd = x.createRadialGradient(32, 32, 1, 32, 32, 31);
+  grd.addColorStop(0, 'rgba(0,0,0,0.45)');
+  grd.addColorStop(0.5, 'rgba(0,0,0,0.22)');
+  grd.addColorStop(1, 'rgba(0,0,0,0)');
+  x.fillStyle = grd;
+  x.fillRect(0, 0, 64, 64);
+  contactTex = new THREE.CanvasTexture(c);
+  return contactTex;
+}
+
+// one dark patch under everything that touches the ground: the cheapest way to
+// stop objects looking like they were dropped onto the picture
+function addContactShadows(g, spots) {
+  if (!spots || !spots.length) return;
+  const geo = new THREE.PlaneGeometry(1, 1);
+  const mat = new THREE.MeshBasicMaterial({ map: contactShadowTexture(), transparent: true, depthWrite: false });
+  const inst = new THREE.InstancedMesh(geo, mat, spots.length);
+  const m4 = new THREE.Matrix4(), q = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(1, 0, 0), -Math.PI / 2);
+  const v = new THREE.Vector3(), sc = new THREE.Vector3();
+  spots.forEach((sp, i) => {
+    v.set(sp.x, 0.02, sp.z);
+    sc.set(sp.w || 1, sp.l || sp.w || 1, 1);
+    m4.compose(v, q, sc);
+    inst.setMatrixAt(i, m4);
+  });
+  inst.instanceMatrix.needsUpdate = true;
+  inst.frustumCulled = false;
+  inst.renderOrder = 2;
+  g.add(inst);
+}
+
+function contactPatch(w, l) {
+  const m = new THREE.Mesh(new THREE.PlaneGeometry(w, l), new THREE.MeshBasicMaterial({ map: contactShadowTexture(), transparent: true, depthWrite: false }));
+  m.rotation.x = -Math.PI / 2;
+  m.renderOrder = 2;
+  return m;
+}
+
+// A vertical gradient sky on the inside of a big sphere: the horizon is warm and
+// pale, the zenith is deeper, and the fog colour matches the horizon so distant
+// blocks fade into it instead of ending on a hard edge.
+function skyDome(P) {
+  const c = document.createElement('canvas');
+  c.width = 8; c.height = 128;
+  const x = c.getContext('2d');
+  const grd = x.createLinearGradient(0, 0, 0, 128);
+  grd.addColorStop(0, hexOf(P.skyTop || P.sky));
+  grd.addColorStop(0.55, hexOf(P.skyHorizon || P.fog));
+  grd.addColorStop(1, hexOf(P.skyHorizon || P.fog));
+  x.fillStyle = grd;
+  x.fillRect(0, 0, 8, 128);
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  const dome = new THREE.Mesh(
+    new THREE.SphereGeometry(520, 16, 12),
+    new THREE.MeshBasicMaterial({ map: tex, side: THREE.BackSide, depthWrite: false, fog: false })
+  );
+  dome.renderOrder = -1;
+  return dome;
+}
 const matCache = new Map();
 function standard(color, extra = {}) {
   const key = `${color}|${FLAT ? 'l' : 's'}|${extra.emissive || 0}|${extra.emissiveIntensity || 0}|${extra.metalness || 0}|${extra.opacity === undefined ? 1 : extra.opacity}|${extra.map ? extra.map.uuid : ''}`;
@@ -477,6 +553,9 @@ function buildTraffic() {
     mesh.position.set(s.a[0] + s.rx * LANE + s.ux * along, mesh.position.y, s.a[1] + s.rz * LANE + s.uz * along);
     m.heading = Math.atan2(-s.ux, -s.uz);
     mesh.rotation.y = m.heading;
+    const patch = contactPatch(2.1, 4.1);
+    patch.position.y = 0.02 - (mesh.position.y || 0);
+    mesh.add(patch);
     g.add(mesh);
     movers.push(m);
   }
@@ -626,12 +705,12 @@ function facadeTex(wallColor, pattern) {
   return t;
 }
 
-function shellMesh(w, h, d, wallColor, pattern) {
+function shellMesh(w, h, d, wallColor, pattern, rough) {
   const geo = new THREE.BoxGeometry(w, h, d);
   const uv = geo.attributes.uv;
   const ru = Math.max(1, w / 4.4), rv = Math.max(1, h / 4.4);
   for (let i = 0; i < uv.count; i++) uv.setXY(i, uv.getX(i) * ru, uv.getY(i) * rv);
-  const m = new THREE.Mesh(geo, standard(wallColor, { map: facadeTex(wallColor, pattern), roughness: 0.9, metalness: 0.05 }));
+  const m = new THREE.Mesh(geo, standard(wallColor, { map: facadeTex(wallColor, pattern), roughness: rough || 0.9, metalness: 0.05 }));
   m.castShadow = true; m.receiveShadow = true;
   return m;
 }
@@ -640,7 +719,10 @@ function tower(x, z, w, d, h, seed, wallColor, withShops) {
   const r = rnd(seed);
   const g = new THREE.Group();
   const pat = Math.floor(r() * 3);
-  const shell = shellMesh(w, h, d, wallColor, pat);
+  const shade = 0.9 + r() * 0.2;
+  const rough = 0.78 + r() * 0.2;
+  wallColor = tint(wallColor, shade);
+  const shell = shellMesh(w, h, d, wallColor, pat, rough);
   shell.position.y = h / 2 + 0.35;
   g.add(shell);
   const qd = QUALITY[quality] || QUALITY.medium;
@@ -981,6 +1063,7 @@ function buildCity(companies, propsIn) {
 
   // parked cars along the kerbs
   const SPAWN = { x: 3.5, z: 15 };
+  const parkedSpots = [];
   for (let i = 0; i < q.parked; i++) {
     const c = car(P.car[Math.floor(r() * P.car.length)], q.cheapCar);
     let along = (r() - 0.5) * GRID * CELL * 1.7;
@@ -997,6 +1080,7 @@ function buildCity(companies, propsIn) {
     if (onX) { c.position.set(along, 0, side * (ROADW / 2 + 1.55)); c.rotation.y = 0; }
     else { c.position.set(side * (ROADW / 2 + 1.55), 0, along); c.rotation.y = Math.PI / 2; }
     g.add(c);
+    parkedSpots.push({ x: c.position.x, z: c.position.z });
   }
 
   // moving traffic: lanes and junctions, built by buildTraffic()
@@ -1007,6 +1091,14 @@ function buildCity(companies, propsIn) {
   peds = [];
   LIFE.crowd = buildCrowd();
   if (LIFE.crowd) g.add(LIFE.crowd);
+
+  // one dark patch under every tree, prop, parked car and person
+  const shadeSpots = [];
+  streetThings.forEach(t => shadeSpots.push({ x: t.x, z: t.z, w: 1.7, l: 1.7 }));
+  parkedSpots.forEach(p => shadeSpots.push({ x: p.x, z: p.z, w: 2.3, l: 4.3 }));
+  if (LIFE.ready) crowdSpots().forEach(c => shadeSpots.push({ x: c.x, z: c.z, w: 1.0, l: 1.0 }));
+  if (TAXI.scene && quality !== 'low') [[18, 6.05], [-6.05, 22]].forEach(([x, z]) => shadeSpots.push({ x, z, w: 2.5, l: 6.0 }));
+  addContactShadows(g, shadeSpots);
 
   owned = (companies || []).map((k, i) => ownedBuilding(k, i));
   const props = buildProperty(propsIn);
@@ -1551,17 +1643,27 @@ function frame() {
         if (Math.abs(nx - o.x) < o.w && Math.abs(nz - o.z) < o.d) { blocked = true; break; }
       }
       if (!blocked && Math.abs(nx) < 230 && Math.abs(nz) < 230) { player.position.x = nx; player.position.z = nz; }
-      player.rotation.y = Math.atan2(-sin * f + cos * s, -cos * f - sin * s) + Math.PI;
+      playerYawTarget = Math.atan2(-sin * f + cos * s, -cos * f - sin * s) + Math.PI;
+      let dy = playerYawTarget - player.rotation.y;
+      while (dy > Math.PI) dy -= Math.PI * 2;
+      while (dy < -Math.PI) dy += Math.PI * 2;
+      player.rotation.y += dy * Math.min(1, dt * 9);   // ease into the turn
     }
     walk(dt, moving);
 
     const camDist = 8.2, camH = 4.6;
-    camera.position.set(
-      player.position.x + Math.sin(yaw) * camDist,
-      camH + pitch * 6,
-      player.position.z + Math.cos(yaw) * camDist
-    );
+    const wantX = player.position.x + Math.sin(yaw) * camDist;
+    const wantY = camH + pitch * 6;
+    const wantZ = player.position.z + Math.cos(yaw) * camDist;
+    const k = 1 - Math.exp(-dt * 7);   // damped follow, so the camera trails him
+    camera.position.x += (wantX - camera.position.x) * k;
+    camera.position.y += (wantY - camera.position.y) * k;
+    camera.position.z += (wantZ - camera.position.z) * k;
     camera.lookAt(player.position.x, 1.55, player.position.z);
+    if (playerShade) {
+      playerShade.position.set(player.position.x, 0.03, player.position.z);
+      playerShade.visible = mode === 'city';
+    }
 
     // the forecourt is a garage door
     const ng = !!(forecourt && Math.hypot(player.position.x - forecourt.x, player.position.z - forecourt.z) < 10.5);
@@ -1618,8 +1720,9 @@ export function start(el, companies, opts = {}) {
   if (q.shadows) { renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadowMap; }
 
   scene = new THREE.Scene();
-  scene.background = new THREE.Color(P.sky);
-  scene.fog = new THREE.Fog(P.fog, 140, q.fog);
+  scene.background = new THREE.Color(P.skyHorizon || P.sky);
+  scene.fog = new THREE.Fog(P.skyHorizon || P.fog, 90, q.fog);
+  scene.add(skyDome(P));
   camera = new THREE.PerspectiveCamera(60, 1, 0.1, 600);
 
   const L = ART.light[tod] || ART.light.day;
@@ -1630,7 +1733,7 @@ export function start(el, companies, opts = {}) {
   // fill light from the opposite side so faces turned away from the sun stay
   // readable instead of collapsing to silhouettes
   if (tod === 'day') {
-    const fill = new THREE.DirectionalLight(0xdfe9f5, 1.1);
+    const fill = new THREE.DirectionalLight(0xdfe9f5, 0.7);
     fill.position.set(-40, 50, -30);
     scene.add(fill);
   }
@@ -1650,6 +1753,8 @@ export function start(el, companies, opts = {}) {
   scene.add(cityGroup);
   player = makePlayer();
   attachHero(player);
+  playerShade = contactPatch(1.3, 1.3);
+  scene.add(playerShade);
   player.position.set(3.5, 0.12, 15);
   scene.add(player);
   playerCar = makePlayerCar();
