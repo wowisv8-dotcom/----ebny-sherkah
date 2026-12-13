@@ -40,3 +40,6 @@ A working script of this shape was used repeatedly today; rebuild it if it is go
 - Pedestrians can share a spot with a tree, lamp or bench. Add a keep-out radius in `crowdSpots()`.
 - People are static on purpose: the pack has no skeleton, so there is no walk cycle.
 - Nothing has ever been pushed to Hassan's GitHub repo.
+
+## Checkpoint
+A full local checkpoint of this state exists as git commit `135935f` on `main` in `~/ebny` (never pushed), and as a portable bundle at `~/ebny-checkpoint-2026-12-13.bundle` (restore with `git clone <bundle> ebny-restored`). It holds the source, every model asset, the vendored three/GLTFLoader/BufferGeometryUtils, the dev tooling and this file. It does not hold `.env.local`, `.neon`, `node_modules` or `dist/`; rebuild the deployable with `node scripts/build-function.mjs`.
