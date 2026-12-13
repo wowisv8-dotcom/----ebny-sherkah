@@ -497,14 +497,17 @@ function buildHero(model) {
   const tri = idx ? idx.count / 3 : pos.count / 3;
   const at = j => (idx ? idx.getX(j) : j);
 
-  const jacketMat = standard(0x343a44, { roughness: 0.72, metalness: 0.08 });
-  const teeMat = standard(0x3a3f47, { roughness: 0.95 });     // dark shirt at the throat, never white
-  const trimMat = standard(0x687385, { roughness: 0.7 });      // hem, yoke and arm seams
-  const jeanMat = standard(0x1f2530, { roughness: 0.92 });
-  const shoeMat = standard(0x141519, { roughness: 0.55, metalness: 0.1 });
-  const soleMat = standard(0xdcd8ce, { roughness: 0.85 });
-  const goldMat = standard(P.trim, { metalness: 0.75, roughness: 0.3, emissive: 0x3a2f0c });
-  const hairMat = standard(0x161310, { roughness: 0.92 });
+  // private copies: `standard()` memoises by colour, so a shared material would
+  // drag the walk shader onto whatever else happens to use the same colour
+  const priv = m => m.clone();
+  const jacketMat = priv(standard(0x343a44, { roughness: 0.72, metalness: 0.08 }));
+  const teeMat = priv(standard(0x3a3f47, { roughness: 0.95 }));     // dark shirt at the throat, never white
+  const trimMat = priv(standard(0x687385, { roughness: 0.7 }));      // hem, yoke and arm seams
+  const jeanMat = priv(standard(0x1f2530, { roughness: 0.92 }));
+  const shoeMat = priv(standard(0x141519, { roughness: 0.55, metalness: 0.1 }));
+  const soleMat = priv(standard(0xdcd8ce, { roughness: 0.85 }));
+  const goldMat = priv(standard(P.trim, { metalness: 0.75, roughness: 0.3, emissive: 0x3a2f0c }));
+  const hairMat = priv(standard(0x161310, { roughness: 0.92 }));
 
   // ONE surface only: the body's own triangles, regrouped by material. Nothing is
   // duplicated, so cloth can never fight the skin. The clothing silhouette comes
