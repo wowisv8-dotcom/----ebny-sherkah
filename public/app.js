@@ -428,8 +428,28 @@ function marketBoard() {
 // first tap of the session, nothing plays during a pitch or while he is typing, a
 // line stops for good after twenty hearings, and the windows are enforced here
 // rather than by whoever fires the line.
+const VOICE_CLIPS = {
+  greet_day: 'audio/greet_day.mp3', co_founded: 'audio/co_founded.mp3', first_profit: 'audio/first_profit.mp3',
+  rival_passed_a: 'audio/rival_passed_a.mp3', rival_passed_b: 'audio/rival_passed_b.mp3',
+  sector_lead_a: 'audio/sector_lead_a.mp3', sector_lead_b: 'audio/sector_lead_b.mp3',
+  shark_deal: 'audio/shark_deal.mp3', shark_lost: 'audio/shark_lost.mp3', level_up: 'audio/level_up.mp3',
+  crisis: 'audio/crisis.mp3', branch: 'audio/branch.mp3', million: 'audio/million.mp3', back_3d: 'audio/back_3d.mp3',
+  rival_1: 'audio/rival_1.mp3', rival_2: 'audio/rival_2.mp3', rival_3: 'audio/rival_3.mp3', rival_4: 'audio/rival_4.mp3',
+  rival_5: 'audio/rival_5.mp3', rival_6: 'audio/rival_6.mp3', rival_7: 'audio/rival_7.mp3', rival_8: 'audio/rival_8.mp3',
+  rival_9: 'audio/rival_9.mp3', rival_10: 'audio/rival_10.mp3', rival_11: 'audio/rival_11.mp3', rival_12: 'audio/rival_12.mp3',
+  sector_food: 'audio/sector_food.mp3', sector_retail: 'audio/sector_retail.mp3', sector_clothes: 'audio/sector_clothes.mp3',
+  sector_transport: 'audio/sector_transport.mp3', sector_tech: 'audio/sector_tech.mp3', sector_industry: 'audio/sector_industry.mp3'
+};
+// Which recorded name belongs to which rival, so a line can name the one who passed him.
+const RIVAL_CLIPS = {
+  'حلويات عبد المعبود': 'rival_1', 'مطاعم الشبراوي': 'rival_2', 'سوبر ماركت الخير': 'rival_3', 'بقالة النور': 'rival_4',
+  'بيت الأزياء': 'rival_5', 'أقمشة القاضي': 'rival_6', 'مواصلات النيل': 'rival_7', 'شحن سريع': 'rival_8',
+  'سوفت وير مصر': 'rival_9', 'أبلكيوم': 'rival_10', 'مصنع العلب': 'rival_11', 'حديد الدلتا': 'rival_12'
+};
+const SECTOR_CLIPS = { food: 'sector_food', retail: 'sector_retail', clothes: 'sector_clothes', transport: 'sector_transport', tech: 'sector_tech', industry: 'sector_industry' };
+
 const VOICE = {
-  files: {},
+  files: VOICE_CLIPS,
   muted: localStorage.getItem('ebny.voice.muted') === '1',
   last: JSON.parse(localStorage.getItem('ebny.voice.last') || '{}'),
   heard: JSON.parse(localStorage.getItem('ebny.voice.heard') || '{}'),
@@ -444,7 +464,7 @@ const VOICE = {
   can(opts) {
     if (this.muted) return false;
     if (!this.woke) return false;
-    if (!this.files[opts.key]) return false;
+    if (opts.requireFile !== false && !this.files[opts.key]) return false;
     if ((this.heard[opts.key] || 0) >= this.cap) return false;
     if (S && S.shark && S.shark.session && S.shark.session.status === 'open') return false;
     const el = document.activeElement;
@@ -453,6 +473,22 @@ const VOICE = {
     const gap = this.windows[opts.every || 'always'];
     if (gap !== undefined && gap !== Infinity && Date.now() - (this.last[opts.key] || 0) < gap) return false;
     if (opts.every === 'once' && this.last[opts.key]) return false;
+    return true;
+  },
+  seq(keys, opts) {
+    if (!keys.every(k => this.files[k])) return false;
+    if (!this.can({ ...opts, requireFile: false })) return false;
+    let i = 0;
+    const next = () => {
+      if (i >= keys.length) return;
+      const a = new Audio(this.files[keys[i++]]);
+      a.onended = next;
+      a.play().catch(() => {});
+    };
+    next();
+    this.last[opts.key] = Date.now();
+    this.heard[opts.key] = (this.heard[opts.key] || 0) + 1;
+    this.save();
     return true;
   },
   say(opts) {
@@ -539,6 +575,92 @@ function adminPanel() {
   <h3 class="gold">المستخدمين (${ADM.users.length})</h3>${users}
   <h3 class="gold">الشركات (${ADM.companies.length})</h3>${cos || '<div class="mut">مفيش شركات</div>'}`;
 }
+// What the game says, and when. Every branch is a condition on state the server
+// already sent, so a line can only fire for something that really happened. A
+// marker in localStorage makes each one happen once; the heard counter and the
+// windows in VOICE stop any of them becoming wallpaper.
+function voiceScan() {
+  try {
+    if (!S || !S.user) return;
+    const get = (k, d) => { const v = localStorage.getItem('ebny.voice.' + k); return v === null ? d : v; };
+    const put = (k, v) => localStorage.setItem('ebny.voice.' + k, v);
+    const drop = k => localStorage.removeItem('ebny.voice.' + k);
+    const V = VOICE;
+
+    // A greeting once a day, and never in the middle of the night.
+    V.say({ key: 'greet_day', every: 'daily', night: false });
+
+    // The first profit a company ever makes, once per company.
+    for (const c of S.companies || []) {
+      if (Number(c.last_profit) > 0 && !get('profit.' + c.id, '')) {
+        if (V.say({ key: 'first_profit', every: 'tenMin' })) put('profit.' + c.id, '1');
+      }
+    }
+
+    const lvl = Number(S.user.level) || 1;
+    if (lvl > Number(get('lvl', '1'))) V.say({ key: 'level_up', every: 'tenMin' });
+    put('lvl', String(lvl));
+
+    const book = (S.companies || []).reduce((t, c) => t + Number(c.value || 0), 0);
+    if (book >= 1000000) V.say({ key: 'million', every: 'once' });
+
+    const cr = (S.econ && S.econ.crisis_name) || '';
+    if (cr && get('crisis', '') !== cr) { V.say({ key: 'crisis', every: 'hourly' }); put('crisis', cr); }
+    if (!cr && get('crisis', '')) put('crisis', '');
+
+    // Back after three days or more.
+    const seen = Number(get('seen', '0'));
+    if (seen && Date.now() - seen >= 3 * 86400e3) V.say({ key: 'back_3d' });
+    put('seen', String(Date.now()));
+
+    // News since he last looked: a rival passing him, a deal closed, a branch.
+    const lastNews = Number(get('news', '0'));
+    let maxNews = lastNews;
+    for (const n of S.news || []) {
+      if (Number(n.id) <= lastNews) continue;
+      maxNews = Math.max(maxNews, Number(n.id));
+      if (!lastNews) continue;                       // first run: learn where he is, say nothing
+      if (n.kind === 'market_down') {
+        const who = Object.keys(RIVAL_CLIPS).find(x => String(n.title).includes(x));
+        if (!who || !V.seq(['rival_passed_a', RIVAL_CLIPS[who], 'rival_passed_b'], { key: 'rival_passed', every: 'hourly' })) {
+          V.say({ key: 'rival_passed_a', every: 'hourly' });
+        }
+      } else if (n.kind === 'shark_backer') V.say({ key: 'shark_deal', every: 'tenMin' });
+      else if (n.kind === 'branch') V.say({ key: 'branch', every: 'tenMin' });
+    }
+    if (maxNews > lastNews) put('news', String(maxNews));
+
+    // First place in a sector, each time he takes it.
+    for (const b of S.market || []) {
+      const mark = 'lead.' + b.sector;
+      if (b.rank === 1 && !get(mark, '')) {
+        if (V.seq(['sector_lead_a', SECTOR_CLIPS[b.sector] || 'sector_retail', 'sector_lead_b'], { key: 'sector_lead', every: 'tenMin' })) put(mark, '1');
+      } else if (b.rank !== 1 && get(mark, '')) drop(mark);
+    }
+
+    // A company he did not have last time.
+    const ids = (S.companies || []).map(c => c.id).join(',');
+    const was = get('cos', '');
+    if (was !== ids) {
+      const before = was.split(',').filter(Boolean).map(Number);
+      const added = (S.companies || []).filter(c => !before.includes(Number(c.id)));
+      if (before.length && added.length) V.say({ key: 'co_founded', every: 'tenMin' });
+      put('cos', ids);
+    }
+
+    // The end of a shark session, once per session and outcome.
+    const sess = S.shark && S.shark.session;
+    if (sess && sess.id) {
+      const stamp = sess.id + ':' + sess.status;
+      if (get('sess', '') !== stamp) {
+        if (sess.status === 'accepted') V.say({ key: 'shark_deal', every: 'tenMin' });
+        if (sess.status === 'lost') V.say({ key: 'shark_lost', every: 'tenMin' });
+        put('sess', stamp);
+      }
+    }
+  } catch (e) {}
+}
+
 function render() {
   if (!S) { app.innerHTML = authView(); document.querySelector('nav')?.remove(); return; }
   const T = tabs();
@@ -551,6 +673,7 @@ function render() {
   if (tab === 'city') mount3d();
   let nav = document.querySelector('nav');
   if (!nav) { nav = document.createElement('nav'); document.body.appendChild(nav); }
+  voiceScan();
   nav.innerHTML = T.map(t => {
     const badge = t[0] === 'news' && S.unread ? ` <span class="dot">${S.unread}</span>`
       : t[0] === 'mk' && S.openProposals ? ` <span class="dot">${S.openProposals}</span>` : '';
