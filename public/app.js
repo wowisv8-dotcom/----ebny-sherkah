@@ -565,6 +565,10 @@ function adminPanel() {
     <button class="sec" data-act="admas" data-id="${k.user_id}">افتح الشركة</button></div>
   </div>`).join('');
   const t = ADM.totals || {};
+  const msgs = ADM.messages || [];
+  const msgList = msgs.length ? msgs.map(m => `<div class="card">
+    <div class="row"><b>${esc(m.sender)}</b><span class="mut">${new Date(m.created_at).toLocaleString('ar-EG')}</span></div>
+    <div>${esc(m.message)}</div></div>`).join('') : '<div class="mut">مفيش رسايل لسه</div>';
   return `<div class="row"><h3 class="gold">الإدارة</h3><button class="sec" data-act="admload">تحديث</button></div>
   <div class="mut">كل مستخدم وكل شركة وكل رقم. التعديل هنا مباشر على قاعدة البيانات. الأرقام: دفتر ${t.ledger_rows ?? '—'} قيد، ${t.shark_sessions ?? '—'} جلسة شارك تانك، ${t.staff ?? '—'} موظف.</div>
   <div class="card"><h3>الاقتصاد</h3>
@@ -572,6 +576,9 @@ function adminPanel() {
     <span>معامل أزمة</span><input type="number" step="any" data-adm-e data-f="crisis_factor" value="${ADM.econ ? ADM.econ.crisis_factor : ''}"></div>
     <div class="mut">${ADM.econ && ADM.econ.crisis_name ? esc(ADM.econ.crisis_name) : 'مفيش أزمة شغالة'}</div>
     <button data-act="admecon">حفظ الاقتصاد</button></div>
+  <h3 class="gold">رسايل الموقع (${msgs.length})</h3>
+  <div class="mut">اللي حد بعته من فورم التواصل في صفحة البروفايل، الأحدث الأول.</div>
+  ${msgList}
   <h3 class="gold">المستخدمين (${ADM.users.length})</h3>${users}
   <h3 class="gold">الشركات (${ADM.companies.length})</h3>${cos || '<div class="mut">مفيش شركات</div>'}`;
 }

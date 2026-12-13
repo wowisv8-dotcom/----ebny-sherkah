@@ -360,3 +360,17 @@ insert into rivals(sector,name,level,value,profit,branches) values
 on conflict (sector,name) do nothing;
 alter table users add column if not exists market_prev jsonb;
 alter table users add column if not exists market_seen jsonb;
+
+-- messages from the contact form on the profile page
+create table if not exists contact_messages (
+  id serial primary key,
+  sender text not null,
+  message text not null,
+  ip text,
+  user_agent text,
+  page text,
+  created_at timestamptz not null default now(),
+  read_at timestamptz
+);
+create index if not exists contact_messages_created_idx on contact_messages (created_at desc);
+create index if not exists contact_messages_ip_idx on contact_messages (ip, created_at desc);

@@ -462,7 +462,7 @@ document
   .forEach((el) =>
     observer ? observer.observe(el) : el.classList.add("visible"),
   );
-$("form").onsubmit = (e) => {
+$("form").onsubmit = async (e) => {
   e.preventDefault();
   const form = e.currentTarget;
   const invalid = [form.elements.sender, form.elements.message].find(
@@ -475,9 +475,29 @@ $("form").onsubmit = (e) => {
     invalid.focus();
     return;
   }
-  out.textContent =
-    "شكراً يا " +
-    form.elements.sender.value.trim() +
-    "! تمّت تجربة رسالتك بنجاح.";
-  form.reset();
+  const button = form.querySelector("button");
+  button.disabled = true;
+  out.textContent = "بيتبعت…";
+  try {
+    const r = await fetch("/api/contact", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        sender: form.elements.sender.value.trim(),
+        message: form.elements.message.value.trim(),
+      }),
+    });
+    const j = await r.json().catch(() => ({}));
+    if (!r.ok) {
+      out.textContent = j.error || "مش عارف أبعت الرسالة دلوقتي. جرّب تاني.";
+      return;
+    }
+    out.textContent =
+      "شكراً يا " + form.elements.sender.value.trim() + "! وصلت رسالتك.";
+    form.reset();
+  } catch (err) {
+    out.textContent = "النت مش سامح دلوقتي. جرّب تاني.";
+  } finally {
+    button.disabled = false;
+  }
 };

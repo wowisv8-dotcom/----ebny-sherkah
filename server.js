@@ -1298,6 +1298,8 @@ app.get('/api/admin/overview', auth, adminOnly, async (req, res, next) => {
       `select c.id,c.user_id,u.username,c.name,c.sector,c.level,c.employees,c.invested,c.value,c.last_profit,c.equity_sold
          from companies c join users u on u.id=c.user_id order by c.id`)).rows;
     const econ = (await pool.query('select inflation,crisis_name,crisis_factor,crisis_until from economy where id=1')).rows[0];
+    const messages = (await pool.query(
+      'select id,sender,message,created_at from contact_messages order by created_at desc limit 50')).rows;
     const totals = (await pool.query(
       `select (select count(*)::int from ledger) as ledger_rows,
               (select count(*)::int from shark_sessions) as shark_sessions,
@@ -1305,7 +1307,7 @@ app.get('/api/admin/overview', auth, adminOnly, async (req, res, next) => {
               (select count(*)::int from contracts) as contracts,
               (select count(*)::int from staff) as staff,
               (select count(*)::int from assets) as assets`)).rows[0];
-    res.json({ users, companies, econ, totals, actingAs: req.actingAs, me: req.realUid });
+    res.json({ users, companies, econ, totals, messages, actingAs: req.actingAs, me: req.realUid });
   } catch (e) { next(e); }
 });
 
@@ -1522,6 +1524,34 @@ app.post('/api/news/read', auth, act(async (c, u, b) => {
   await c.query('update news set read_at=now() where id=$1 and user_id=$2', [id, u.id]);
   return '';
 }));
+
+// The contact form on the profile page. A stranger's only way in, so: the same
+// lengths the form declares, a reject on empty, and a per-address cap that
+// survives a restart because it is counted in the table itself.
+const contactKey = req => (String(req.headers['x-forwarded-for'] || '').split(',')[0].trim() || req.ip || 'unknown');
+const contactLimiter = rateLimit({
+  windowMs: 10 * 60 * 1000, max: 30, standardHeaders: true, legacyHeaders: false,
+  keyGenerator: contactKey,
+  message: { error: 'بعتنالنا كتير في وقت قصير. جرّب تاني بعد شوية.' }
+});
+app.post('/api/contact', contactLimiter, async (req, res, next) => {
+  try {
+    const b = req.body || {};
+    const sender = String(b.sender == null ? '' : b.sender).trim();
+    const message = String(b.message == null ? '' : b.message).trim();
+    if (!sender) throw E(400, 'اكتب اسمك الأول.');
+    if (!message) throw E(400, 'اكتب رسالتك الأول.');
+    if (sender.length > 60) throw E(400, 'الاسم أطول من ٦٠ حرف.');
+    if (message.length > 1000) throw E(400, 'الرسالة أطول من ١٠٠٠ حرف.');
+    const ip = contactKey(req);
+    const recent = (await pool.query(
+      "select count(*)::int n from contact_messages where ip=$1 and created_at > now() - interval '1 hour'", [ip])).rows[0].n;
+    if (recent >= 5) throw E(429, 'بعتنالنا كتير في وقت قصير. جرّب تاني بعد شوية.');
+    await pool.query('insert into contact_messages(sender,message,ip,user_agent,page) values($1,$2,$3,$4,$5)',
+      [sender.slice(0, 60), message.slice(0, 1000), ip, String(req.headers['user-agent'] || '').slice(0, 300), '/profile']);
+    res.json({ ok: true });
+  } catch (e) { next(e); }
+});
 
 app.use((req, res) => res.status(404).json({ error: 'مش موجود' }));
 app.use((e, req, res, next) => {
