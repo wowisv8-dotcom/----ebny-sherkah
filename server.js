@@ -419,6 +419,21 @@ async function tick(c, uid) {
     let reserve = Number(k.reserve), invested = Number(k.invested);
     if (gross > 0) {
       const investor = gross * Number(k.equity_sold) / 100;   // investors are paid first
+      // A player who took a stake in this company is paid his share of that pool
+      // here, out of real profit. Whatever is left of it belongs to the AI panel.
+      if (investor > 0) {
+        const backs = (await c.query("select id,shark_user_id,equity from investments where company_id=$1 and status='active'", [k.id])).rows;
+        const soldEq = Number(k.equity_sold);
+        for (const inv of backs) {
+          const share = soldEq > 0 ? investor * Number(inv.equity) / soldEq : 0;
+          if (share <= 0.5) continue;
+          await c.query('update users set cash=cash+$1 where id=$2', [round2(share), inv.shark_user_id]);
+          await c.query(`insert into ledger(user_id,type,amount,balance_after,note)
+            select id,'shark_dividend',$1,cash,$2 from users where id=id and id=$3`,
+            [round2(share), `نصيبك من ${k.name}`, inv.shark_user_id]);
+          await c.query('update investments set paid_total=paid_total+$1 where id=$2', [round2(share), inv.id]);
+        }
+      }
       const rest = gross - investor;
       const toOwner = rest * dist.owner / 100;
       const toBonus = rest * dist.bonus / 100;
@@ -496,6 +511,31 @@ async function tick(c, uid) {
     }
   }
 
+  // Stakes in generated ventures pay from the venture's own profit, and a dud pays
+  // nothing. A venture can also go under, which takes the stake with it.
+  let genDiv = 0;
+  const genInv = (await c.query(`select i.id,i.amount,i.equity,i.venture_name,v.last_profit,v.risk,v.status
+      from investments i join ventures v on v.id=i.venture_id
+     where i.shark_user_id=$1 and i.status='active' and i.company_id is null`, [uid])).rows;
+  for (const inv of genInv) {
+    if (inv.status !== 'open' && inv.status !== 'funded') continue;
+    if (hours > 0.4 && Math.random() < Number(inv.risk) * 0.05 * hours) {
+      await c.query("update ventures set status='gone' where id=(select venture_id from investments where id=$1)", [inv.id]);
+      await c.query("update investments set status='lost' where id=$1", [inv.id]);
+      newsOut.push(['shark_lost', 'encourage', `${inv.venture_name} قفلت`,
+        `الشركة اللي حطيت فيها فلوس سابت السوق. خسرت ${Math.round(Number(inv.amount)).toLocaleString('ar-EG')} جنيه. ده بيحصل، والمهم إنك متحطش كل بيضك في سلة واحدة.`]);
+      continue;
+    }
+    if (Number(inv.last_profit) > 0) {
+      const pay = Number(inv.last_profit) * Number(inv.equity) / 100 * hours;
+      if (pay > 0.5) {
+        genDiv += pay;
+        await c.query('update investments set paid_total=paid_total+$1 where id=$2', [round2(pay), inv.id]);
+      }
+    }
+  }
+  cash += genDiv;
+
   // Experience: business scale. Trust: how reliably the business performs.
   const xpPerHour = assetVal / 2000 + 5 * companies.length + 2 * assets.length;
   const xpTotal = xpPerHour * hours + Number(u.xp_carry);
@@ -514,6 +554,11 @@ async function tick(c, uid) {
 
   await c.query('update users set cash=$1,xp=$2,xp_carry=$3,trust=$4,last_tick=$5 where id=$6',
     [cash, xp, xpCarry, trust, toTs, uid]);
+
+  if (genDiv > 0.5) {
+    await c.query(`insert into ledger(user_id,type,amount,balance_after,note)
+      select id,'shark_dividend',$1,cash,'نصيبك من استثماراتك' from users where id=$2`, [round2(genDiv), uid]);
+  }
 
   const acc = (await c.query(
     `insert into accruals(user_id,from_ts,to_ts,seconds,hours,capped,revenue,costs,interest,net,
@@ -877,6 +922,14 @@ app.post('/api/shark/pitch', auth, act(async (c, u, b) => {
     values($1,$2,$3,'[]','open','questions',$4,$5) returning id`,
     [u.id, k.id, JSON.stringify({ ask, equity: eq, message: String(b.message || '').slice(0, 500), ask_type: askType }),
       JSON.stringify(questions.map(q => ({ q: q.q, opts: q.opts.map(o => o.t) }))), askType]);
+  // the pitch also lands in the investor deal flow, tagged as a real member
+  const openMember = (await c.query("select 1 from ventures where kind='member' and company_id=$1 and status='open'", [k.id])).rowCount;
+  if (!openMember) {
+    await c.query(`insert into ventures(kind,user_id,company_id,founder,name,sector,value,last_profit,ask_amount,equity_offered,profile,story,risk)
+      values('member',$1,$2,$3,$4,$5,$6,$7,$8,$9,'member',$10,0.3)`,
+      [u.id, k.id, u.display_name || u.username, k.name, k.sector, Number(k.value), Number(k.last_profit), ask, eq,
+        `صاحب شركة حقيقية بيدور على شريك: طالب ${Math.round(ask).toLocaleString('ar-EG')} مقابل ${eq}%.`]);
+  }
   return `دخلت الأوضة. المستثمرين عندهم ${questions.length} أسئلة قبل ما يحطوا فلوس. جاوب بصراحة، الإجابات بتتحسب. (جلسة ${ins.rows[0].id})`;
 }));
 
@@ -932,6 +985,114 @@ app.post('/api/shark/accept', auth, act(async (c, u, b) => {
     `وقّعت مع ${o.name} قدام كل المستثمرين. ده مش فلوس بس: السوق شافك، والثقة زادت ${TRUST.shark_deal} نقطة.`, 'celebrate');
   return 'مبروك، الصفقة اتمت والمبلغ دخل رصيدك. المستثمر بقى ليه نصيب في أرباح الشركة.';
 }));
+
+// ---------- Shark side: the player as investor ----------
+// Deal flow is generated founders, one of each of four profiles, so there is
+// always a choice between a safe earner, a fast grower, an obvious dud and one
+// that wants exactly what this player can bring. A real member's own pitch also
+// lands here, tagged, and taking that deal is the human case: the member is told.
+const FOUNDER_NAMES = ['كريم عبد الله', 'منى شعبان', 'طارق العشري', 'هدى لطفي', 'سامح جابر',
+  'ياسمين فؤاد', 'أمير رشدي', 'نورا حلمي', 'شادي منير', 'رانيا القاضي'];
+const VENTURE_NAMES = ['حلويات أم منى', 'نور للبرمجة', 'خط توزيع سريع', 'مخبز الحي', 'ورشة الحديد',
+  'بيت الطبيخ', 'أبلكيشن الترند', 'أقمشة النخبة', 'مواصلات سمارت', 'مصنع العلب'];
+const VENTURE_PROFILES = {
+  safe: { risk: 0.08, profit: [0.03, 0.06], story: 'شغال من ٦ سنين، بيكسب كل شهر بس مش طاير.', value: [90000, 260000] },
+  grower: { risk: 0.55, profit: [-0.02, 0.10], story: 'نمو سريع جدًا. ممكن يبقى حاجة كبيرة، وممكن يقفل السنه الجاية.', value: [140000, 420000] },
+  bad: { risk: 0.85, profit: [-0.12, -0.03], story: 'بيخسر من ٨ شهور. صاحبه مصدق إن اللي جاي أحسن.', value: [40000, 120000] },
+  fit: { risk: 0.25, profit: [0.01, 0.05], story: 'محتاج بالظبط اللي إنت بتعرفه: تمويل وإدارة وتوزيع.', value: [80000, 200000] }
+};
+
+async function ensureDealFlow(c) {
+  await c.query("update ventures set status='gone' where status='open' and closes_at < now() and kind='generated'");
+  const open = (await c.query("select profile from ventures where status='open' and kind='generated' and closes_at > now()")).rows.map(r => r.profile);
+  const have = new Set(open);
+  for (const [profile, spec] of Object.entries(VENTURE_PROFILES)) {
+    if (have.has(profile)) continue;
+    const r = mulberry32((Date.now() ^ (profile.charCodeAt(0) * 7919)) >>> 0);
+    const pick = arr => arr[Math.floor(r() * arr.length)];
+    const sector = pick(Object.keys(SECTORS));
+    const value = Math.round((spec.value[0] + r() * (spec.value[1] - spec.value[0])) / 1000) * 1000;
+    const profit = Math.round(value * (spec.profit[0] + r() * (spec.profit[1] - spec.profit[0])) / 24);
+    const equity = Math.round((8 + r() * 17) * 10) / 10;
+    const ask = Math.round(value * (0.08 + r() * 0.22) / 1000) * 1000;
+    await c.query(`insert into ventures(kind,founder,name,sector,value,last_profit,ask_amount,equity_offered,profile,story,risk)
+      values('generated',$1,$2,$3,$4,$5,$6,$7,$8,$9,$10)`,
+      [pick(FOUNDER_NAMES), pick(VENTURE_NAMES), sector, value, profit, Math.max(5000, ask), equity, profile, spec.story, spec.risk]);
+  }
+}
+
+const sharkIdentity = async c => (await c.query('select * from shark_settings where id=1')).rows[0]
+  || { display_name: 'Admin', sub_name: 'حسن', congrats: 'مبروك! واحد من مطوري اللعبة بقى شريك في مشروعك.' };
+
+app.get('/api/shark/deals', auth, async (req, res, next) => {
+  try {
+    await ensureDealFlow(pool);
+    const id = req.uid;
+    const ventures = (await pool.query(`select v.*, u.username as member
+        from ventures v left join users u on u.id=v.user_id
+       where v.status='open' and v.closes_at > now() and (v.user_id is null or v.user_id <> $1)
+       order by (v.kind='member') desc, v.id desc limit 12`, [id])).rows;
+    const portfolio = (await pool.query(`select i.*, c.value as company_value, c.last_profit as company_profit,
+        v.value as venture_value, v.last_profit as venture_profit, v.status as venture_status
+        from investments i
+        left join companies c on c.id=i.company_id
+        left join ventures v on v.id=i.venture_id
+       where i.shark_user_id=$1 order by i.id desc`, [id])).rows;
+    const u = (await pool.query('select cash from users where id=$1', [id])).rows[0];
+    res.json({ settings: await sharkIdentity(pool), ventures, portfolio, cash: Number(u.cash) });
+  } catch (e) { next(e); }
+});
+
+app.post('/api/shark/invest', auth, act(async (c, u, b) => {
+  const v = (await c.query("select * from ventures where id=$1 for update", [Number(b.venture_id)])).rows[0];
+  if (!v || v.status !== 'open' || new Date(v.closes_at) < new Date()) throw E(404, 'الفرصة دي مش متاحة خلاص');
+  if (v.kind === 'member' && Number(v.user_id) === u.id) throw E(400, 'مينفعش تستثمر في شركتك');
+  const amount = num(b.amount, 5000, 1e12);
+  const equity = num(b.equity, 1, 45);
+  if (amount === null || equity === null) throw E(400, 'المبلغ لازم 5,000 على الأقل، والحصة من 1% لـ45%');
+  if (Number(u.cash) < amount) throw E(402, 'الرصيد مش كفاية للاستثمار ده');
+  // He can push for more equity than the founder offered, but a greedy ask walks
+  // away: the founder is not a vending machine.
+  const fair = Number(v.equity_offered) * (amount / Math.max(1, Number(v.ask_amount)));
+  if (equity > fair * 1.35) throw E(409, `${v.founder} شاف العرض قليل ورجع في كلامه. جرّب مبلغ أكبر أو حصة أقل.`);
+  const settings = await sharkIdentity(c);
+  await money(c, u, -amount, 'shark_invest', `${v.name} — ${equity}%`);
+  await c.query("update ventures set status='funded' where id=$1", [v.id]);
+  await c.query(`insert into investments(shark_user_id,venture_id,owner_user_id,company_id,founder,venture_name,sector,amount,equity)
+    values($1,$2,$3,$4,$5,$6,$7,$8,$9)`,
+    [u.id, v.id, v.user_id || null, v.company_id || null, v.founder, v.name, v.sector, amount, equity]);
+  let msg = `اتفقت مع ${v.founder}: ${Math.round(amount).toLocaleString('ar-EG')} مقابل ${equity}% من ${v.name}.`;
+  if (v.kind === 'member' && v.user_id) {
+    const owner = (await c.query('select * from users where id=$1 for update', [v.user_id])).rows[0];
+    if (owner) {
+      if (v.company_id) {
+        const k = (await c.query('select * from companies where id=$1 and user_id=$2 for update', [v.company_id, owner.id])).rows[0];
+        if (!k) throw E(409, 'الشركة دي مش موجودة خلاص');
+        if (Number(k.equity_sold) + equity > 70) throw E(409, 'الشركة دي باعت حصة كبيرة بالفعل');
+        await c.query('update companies set equity_sold=equity_sold+$1 where id=$2', [equity, k.id]);
+      }
+      await money(c, owner, amount, 'shark_backing', `${settings.display_name} — استثمار في ${v.name}`);
+      await addNews(c, owner.id, 'shark_backer', 'celebrate', `${settings.display_name} بقى شريك في ${v.name}`,
+        `${settings.congrats} (${settings.display_name} — ${settings.sub_name})`);
+      msg += ' وهو هيعرف بالخبر أول ما يفتح اللعبة.';
+    }
+  }
+  await bump(c, u, 40, 0.2);
+  return msg;
+}));
+
+app.post('/api/shark/settings', auth, adminOnly, async (req, res, next) => {
+  try {
+    const b = req.body || {}, sets = [], vals = [];
+    const put = (col, v) => { vals.push(v); sets.push(`${col}=$${vals.length}`); };
+    if (b.display_name !== undefined) { const v = String(b.display_name || '').trim().slice(0, 40); if (!v) throw E(400, 'اسم غير صحيح'); put('display_name', v); }
+    if (b.sub_name !== undefined) put('sub_name', String(b.sub_name || '').trim().slice(0, 40));
+    if (b.congrats !== undefined) { const v = String(b.congrats || '').trim().slice(0, 200); if (v.length < 5) throw E(400, 'نص التهنئة قصير'); put('congrats', v); }
+    if (!sets.length) throw E(400, 'مفيش حاجة تتعدل');
+    const r = await pool.query(`update shark_settings set ${sets.join(',')} where id=1 returning *`, vals);
+    res.json({ ok: true, settings: r.rows[0] });
+  } catch (e) { next(e); }
+});
 
 // ---------- Admin ----------
 // A player is an admin when users.is_admin is true. Nothing here can set that

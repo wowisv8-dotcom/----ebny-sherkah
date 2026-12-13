@@ -259,3 +259,54 @@ begin
     alter table users add constraint users_mode_chk check (mode in ('2d','3d')) not valid;
   end if;
 end $$;
+
+-- ---------------------------------------------------------------------------
+-- Shark side: the player as the investor. Generated founders are the deal flow;
+-- a real member's own pitch also lands here, tagged as a member.
+-- ---------------------------------------------------------------------------
+create table if not exists shark_settings(
+  id int primary key,
+  display_name text not null default 'Admin',
+  sub_name text not null default 'حسن',
+  congrats text not null default 'مبروك! واحد من مطوري اللعبة بقى شريك في مشروعك.'
+);
+insert into shark_settings(id) values(1) on conflict do nothing;
+
+create table if not exists ventures(
+  id serial primary key,
+  kind text not null default 'generated',
+  user_id int references users(id) on delete cascade,
+  company_id int references companies(id) on delete cascade,
+  founder text not null,
+  name text not null,
+  sector text not null,
+  value numeric(18,2) not null,
+  last_profit numeric(18,2) not null default 0,
+  ask_amount numeric(18,2) not null,
+  equity_offered numeric(5,2) not null,
+  profile text not null default 'safe',
+  story text,
+  risk numeric(6,3) not null default 0.4,
+  status text not null default 'open',
+  closes_at timestamptz not null default now() + interval '72 hours',
+  created_at timestamptz not null default now()
+);
+create index if not exists ventures_open on ventures(status, closes_at);
+
+create table if not exists investments(
+  id serial primary key,
+  shark_user_id int not null references users(id) on delete cascade,
+  venture_id int not null references ventures(id) on delete cascade,
+  owner_user_id int references users(id) on delete set null,
+  company_id int references companies(id) on delete set null,
+  founder text not null,
+  venture_name text not null,
+  sector text not null,
+  amount numeric(18,2) not null,
+  equity numeric(5,2) not null,
+  paid_total numeric(18,2) not null default 0,
+  status text not null default 'active',
+  created_at timestamptz not null default now()
+);
+create index if not exists investments_shark on investments(shark_user_id, id desc);
+create index if not exists investments_company on investments(company_id);
