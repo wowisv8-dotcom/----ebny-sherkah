@@ -318,3 +318,6 @@ create index if not exists investments_company on investments(company_id);
 alter table investments add column if not exists est_total numeric(18,2) not null default 0;
 alter table investments add column if not exists real_total numeric(18,2) not null default 0;
 alter table investments add column if not exists credit numeric(18,2) not null default 0;
+-- What the company was worth when the deal was struck, so the stake's worth can
+-- follow the company's value instead of being compared to book value at purchase.
+alter table investments add column if not exists value_at_deal numeric(18,2) not null default 0;

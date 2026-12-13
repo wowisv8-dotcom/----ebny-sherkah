@@ -1094,9 +1094,9 @@ app.post('/api/shark/invest', auth, act(async (c, u, b) => {
   const settings = await sharkIdentity(c);
   await money(c, u, -amount, 'shark_invest', `${v.name} — ${equity}%`);
   await c.query("update ventures set status='funded' where id=$1", [v.id]);
-  await c.query(`insert into investments(shark_user_id,venture_id,owner_user_id,company_id,founder,venture_name,sector,amount,equity)
-    values($1,$2,$3,$4,$5,$6,$7,$8,$9)`,
-    [u.id, v.id, v.user_id || null, v.company_id || null, v.founder, v.name, v.sector, amount, equity]);
+  await c.query(`insert into investments(shark_user_id,venture_id,owner_user_id,company_id,founder,venture_name,sector,amount,equity,value_at_deal)
+    values($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)`,
+    [u.id, v.id, v.user_id || null, v.company_id || null, v.founder, v.name, v.sector, amount, equity, Number(v.value) || 0]);
   let msg = `اتفقت مع ${v.founder}: ${Math.round(amount).toLocaleString('ar-EG')} مقابل ${equity}% من ${v.name}.`;
   if (v.kind === 'member' && v.user_id) {
     const owner = (await c.query('select * from users where id=$1 for update', [v.user_id])).rows[0];

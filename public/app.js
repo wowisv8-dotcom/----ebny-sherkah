@@ -410,8 +410,10 @@ function investor() {
   }).join('');
   const pf = (SD.portfolio || []).length ? SD.portfolio.map(p => {
     const paid = Number(p.paid_total), amt = Number(p.amount);
-    const worth = p.company_value != null ? Number(p.company_value) * Number(p.equity) / 100
-      : (p.venture_status === 'gone' ? 0 : Number(p.venture_value || 0) * Number(p.equity) / 100);
+    // the stake is worth what he paid, moved by how the company's value moved since
+    const nowVal = p.company_value != null ? Number(p.company_value) : (p.venture_status === 'gone' ? 0 : Number(p.venture_value || 0));
+    const atDeal = Number(p.value_at_deal) || 0;
+    const worth = atDeal > 0 ? amt * (nowVal / atDeal) : amt;
     return `<div class="card"><div class="row"><b>${esc(p.venture_name)}</b>
       <span class="mut">${p.status === 'lost' ? 'اتقفلت وخسرت' : 'شغالة'}</span></div>
       <div class="row"><span>دفعت</span><b>${fmt(amt)}</b><span>حصة</span><b>${Number(p.equity)}%</b></div>
