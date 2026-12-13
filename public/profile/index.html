@@ -1,0 +1,125 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>حسن السيد | ملفي الشخصي</title>
+    <link
+      href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700;800;900&display=swap"
+      rel="stylesheet"
+    />
+    <link rel="stylesheet" href="style.css" />
+    <script defer src="script.js"></script>
+  </head>
+  <body>
+    <header>
+      <nav class="wrap">
+        <a class="brand" href="#home"><b dir="ltr">&lt;/&gt;</b> حسن السيد</a>
+        <div class="links">
+          <a href="#about">عن حسن</a><a href="#skills">مهاراتي</a
+          ><a href="#projects">مشاريعي</a><a href="#contact">تواصل</a>
+        </div>
+        <button
+          class="theme"
+          aria-label="تفعيل الوضع الداكن"
+          aria-pressed="false"
+        >
+          ☾
+        </button>
+      </nav>
+    </header>
+    <main id="home">
+      <section class="hero">
+        <div class="wrap hero-inner">
+          <div class="intro">
+            <span class="badge"><i></i> أهلاً بيك في عالمي!</span>
+            <h1>أنا <strong>حسن السيد</strong></h1>
+            <h2>مبرمج صغير، وأفكار كبيرة<span>!</span></h2>
+            <p>
+              أنا طالب في سنة ٦ ابتدائي، بحب البرمجة وألعاب التفكير.<br />هنا
+              بحوّل أفكاري لألعاب وتجارب تقدر تجرّبها بنفسك.
+            </p>
+            <div class="actions">
+              <a class="btn primary" href="#projects"
+                ><span aria-hidden="true">▦</span> شوف مشاريعي</a
+              ><a class="btn" href="#contact"
+                ><span aria-hidden="true">✉</span> تواصل معايا</a
+              >
+            </div>
+          </div>
+          <div class="scene">
+            <svg
+              class="world"
+              id="world"
+              viewBox="0 0 480 310"
+              aria-hidden="true"
+            ></svg>
+            <div class="portrait" role="img" aria-label="صورة حسن السيد">
+              <svg id="sprite" viewBox="0 0 24 25" aria-hidden="true"></svg
+              ><img src="p1.jpeg" alt="" id="avatar" />
+            </div>
+            <button class="magic" type="button">
+              <span aria-hidden="true">✦</span> جرّب سحر الكود</button
+            ><span class="burst" aria-live="polite"></span>
+          </div>
+        </div>
+      </section>
+      <section id="projects" class="wrap section">
+        <div class="section-top">
+          <h2><span class="title-icon" aria-hidden="true">▦</span> مشاريعي</h2>
+          <div class="filters" aria-label="تصفية المشاريع">
+            <button data-filter="all" aria-pressed="true">الكل</button
+            ><button data-filter="game" aria-pressed="false">
+              ألعاب وتفكير</button
+            ><button data-filter="web" aria-pressed="false">ويب</button>
+          </div>
+        </div>
+        <div class="projects"></div>
+      </section>
+      <section id="about" class="wrap section reveal">
+        <h2><span class="title-icon" aria-hidden="true">☺</span> عن حسن</h2>
+        <div class="story">
+          <p>
+            أول مرة غيّرت لون صفحة بسطر كود، سألت نفسي: طب أقدر أعمل لعبة كاملة؟
+            من يومها وأنا بجرّب. وأنا في سنة ٦ ابتدائي، بحب أقسّم أي لغز لخطوات
+            صغيرة، وأجرب كل خطوة لحد ما فكرتي تشتغل على الشاشة.
+          </p>
+        </div>
+      </section>
+      <section id="skills" class="wrap section reveal">
+        <h2><span class="title-icon" aria-hidden="true">⌁</span> مهاراتي</h2>
+        <div class="skills"></div>
+      </section>
+      <section id="contact" class="wrap section reveal">
+        <h2>
+          <span class="title-icon" aria-hidden="true">✉</span> تواصل معايا
+        </h2>
+        <form novalidate>
+          <p>عندك فكرة لعبة؟ جرّب تكتبها هنا في صندوق الرسائل التجريبي.</p>
+          <label
+            >اسمك<input
+              name="sender"
+              required
+              maxlength="60"
+              autocomplete="given-name" /></label
+          ><label
+            >رسالتك<textarea
+              name="message"
+              rows="3"
+              required
+              maxlength="1000"
+            ></textarea></label
+          ><button class="btn primary">جرّب الرسالة</button
+          ><output role="status"></output>
+        </form>
+      </section>
+    </main>
+    <footer>صُنع بحب للكود <span dir="ltr">&lt;/&gt;</span> حسن السيد</footer>
+    <dialog aria-labelledby="modal-title">
+      <button type="button" class="close" aria-label="إغلاق">×</button>
+      <h2 id="modal-title"></h2>
+      <p class="details"></p>
+      <div class="demo"></div>
+    </dialog>
+  </body>
+</html>
