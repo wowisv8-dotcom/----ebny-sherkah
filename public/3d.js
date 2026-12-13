@@ -1838,6 +1838,10 @@ function frame() {
       playerCar.position.z + Math.cos(carHeading) * camDist
     );
     camera.lookAt(playerCar.position.x, 1.7, playerCar.position.z);
+  } else if (mode === 'interior' && camFreeze) {
+    // a fixed camera inside a room, for capture
+    camera.position.set(camFreeze[0], camFreeze[1], camFreeze[2]);
+    camera.lookAt(camFreeze[3], camFreeze[4], camFreeze[5]);
   } else if (mode === 'city' && player) {
     const speed = ART.player.speed;
     let f = 0, s = 0;
@@ -2103,6 +2107,8 @@ if (typeof window !== 'undefined') {
   window.EBNY3D = { start, stop, enter, exit, enterGarage, carToggle, setQuality, setTimeOfDay, joystick, current, qualities, timesOfDay,
     traffic: () => movers.map(m => ({ x: +m.mesh.position.x.toFixed(1), z: +m.mesh.position.z.toFixed(1), v: +m.speed.toFixed(1), parts: m.mesh.children.length })),
     peek: (x, y, z, ty) => { camPeek = x == null ? null : [x, y, z, ty]; },
+    tp: (x, z) => { if (player) { player.position.x = x; player.position.z = z; } },
+    companies: () => owned.map(o => ({ id: o.id, name: o.name, x: +o.x.toFixed(1), z: +o.z.toFixed(1), h: o.h })),
     freeze: (p, t) => { camFreeze = p == null ? null : [p[0], p[1], p[2], t[0], t[1], t[2]]; },
     pos: () => (player ? { x: +player.position.x.toFixed(2), z: +player.position.z.toFixed(2),
       ry: +player.rotation.y.toFixed(3), yaw: +yaw.toFixed(3),
