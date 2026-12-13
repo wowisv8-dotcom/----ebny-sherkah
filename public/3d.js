@@ -316,20 +316,30 @@ function bakeGLB(gltf) {
   geo.computeBoundingBox();
   const mat = mesh.material;
   if (mat && mat.isMeshStandardMaterial) { mat.metalness = 0; mat.roughness = 0.88; mat.side = THREE.FrontSide; }
-  return { geo, mat, front: -1, yMin: geo.boundingBox.min.y, tall: geo.boundingBox.max.y - geo.boundingBox.min.y };
+  // frontSign was never actually called, so every model kept the -1 default and
+  // everyone faced away from the way they were walking
+  return { geo, mat, front: frontSign(geo), yMin: geo.boundingBox.min.y, tall: geo.boundingBox.max.y - geo.boundingBox.min.y };
 }
 
 // glTF forward is -Z, but toes stick out on the front side, so measure it.
+// Which way does this scan face? The old test compared the furthest sole vertex
+// on each side, which the scans' splayed feet defeat: it picked the heel of one
+// foot against the toe of the other and got the answer backwards on the hero and
+// inconsistently across the six people, so everyone walked away from their own
+// nose. The feet always extend forward of the ankle, so compare the centroid of
+// the soles with the centroid of the ankles. All seven models agree.
 function frontSign(geo) {
   const p = geo.attributes.position;
-  let minZ = Infinity, maxZ = -Infinity;
+  if (!geo.boundingBox) geo.computeBoundingBox();
+  const lo = geo.boundingBox.min.y;
+  let fz = 0, fn = 0, az = 0, an = 0;
   for (let i = 0; i < p.count; i++) {
-    if (p.getY(i) > 0.06) continue;
-    const z = p.getZ(i);
-    if (z < minZ) minZ = z;
-    if (z > maxZ) maxZ = z;
+    const y = p.getY(i), z = p.getZ(i);
+    if (y < lo + 0.06) { fz += z; fn++; }
+    else if (y > lo + 0.13 && y < lo + 0.21) { az += z; an++; }
   }
-  return Math.abs(minZ) > Math.abs(maxZ) ? -1 : 1;
+  if (!fn || !an) return 1;
+  return fz / fn > az / an ? 1 : -1;
 }
 
 function loadLife() {
@@ -658,6 +668,9 @@ function attachHero(group) {
   if (!built) return;
   group.userData.hero = built;
   group.children.forEach(c => { c.visible = false; });
+  // the player group points its own -Z along the direction of travel, so a scan
+  // whose face is +Z has to be turned round or he runs the city backwards
+  built.rotation.y = LIFE.hero.front === 1 ? Math.PI : 0;
   group.add(built);
 }
 
@@ -1967,7 +1980,9 @@ export function start(el, companies, opts = {}) {
   player.position.set(3.5, 0.12, 15);
   scene.add(player);
   playerCar = makePlayerCar();
-  playerCar.position.set(2, 0.12, 10);
+  // parked at the kerb, clear of the lane: the roadway is for driving, and a car
+  // sitting in the middle of it blocks the one road a player wants to run
+  playerCar.position.set(ROADW / 2 + 2.3, 0.12, 11);
   carHeading = -Math.PI / 2; carSpeed = 0; nearCar = false; wasOnRoad = true; kerbShake = 0; nearGarage = false;
   playerCar.rotation.y = carHeading;
   scene.add(playerCar);
@@ -2089,6 +2104,10 @@ if (typeof window !== 'undefined') {
     traffic: () => movers.map(m => ({ x: +m.mesh.position.x.toFixed(1), z: +m.mesh.position.z.toFixed(1), v: +m.speed.toFixed(1), parts: m.mesh.children.length })),
     peek: (x, y, z, ty) => { camPeek = x == null ? null : [x, y, z, ty]; },
     freeze: (p, t) => { camFreeze = p == null ? null : [p[0], p[1], p[2], t[0], t[1], t[2]]; },
+    pos: () => (player ? { x: +player.position.x.toFixed(2), z: +player.position.z.toFixed(2),
+      ry: +player.rotation.y.toFixed(3), yaw: +yaw.toFixed(3),
+      heroFront: LIFE.hero ? LIFE.hero.front : null,
+      heroRotY: player.userData.hero ? +player.userData.hero.rotation.y.toFixed(3) : null } : null),
     hero: () => ({ phase: HERO_U ? +HERO_U.uPhase.value.toFixed(2) : null, amp: HERO_U ? +HERO_U.uAmp.value.toFixed(2) : null,
       y: player && player.userData.hero ? +player.userData.hero.position.y.toFixed(3) : null }),
     pose: (ph, amp) => { poseLock = ph == null ? null : [ph, amp]; },
