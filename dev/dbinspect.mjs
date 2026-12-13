@@ -1,0 +1,14 @@
+import fs from 'node:fs';
+import pg from 'pg';
+const env = Object.fromEntries(fs.readFileSync('/home/sandbox/ebny/.env.local','utf8').split('\n').filter(l=>l.includes('=')&&!l.trim().startsWith('#')).map(l=>{const i=l.indexOf('=');return [l.slice(0,i).trim(), l.slice(i+1).trim().replace(/^["']|["']$/g,'')];}));
+const p = new pg.Pool({ connectionString: env.DATABASE_URL, ssl:{rejectUnauthorized:false} });
+const q = async (s,a)=>(await p.query(s,a)).rows;
+console.log('tables:', (await q("select table_name from information_schema.tables where table_schema='public' order by 1")).map(r=>r.table_name).join(', '));
+console.log('users:', JSON.stringify(await q('select count(*)::int n from users')));
+console.log('user rows:', JSON.stringify(await q('select id,username,email,cash,xp,trust,last_tick,created_at from users order by id limit 10')));
+console.log('companies:', JSON.stringify(await q('select count(*)::int n from companies')));
+console.log('assets:', JSON.stringify(await q('select count(*)::int n from assets')));
+console.log('ledger:', JSON.stringify(await q('select count(*)::int n from ledger')));
+console.log('economy:', JSON.stringify(await q('select * from economy')));
+console.log('users cols:', (await q("select column_name,data_type,column_default from information_schema.columns where table_name='users' order by ordinal_position")).map(r=>r.column_name+':'+r.data_type).join(', '));
+await p.end();

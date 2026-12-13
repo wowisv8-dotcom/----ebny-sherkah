@@ -24,11 +24,50 @@ nav button.on{color:var(--gold);border-top:3px solid var(--red)}
 .alert{background:#3a1010;border:1px solid var(--red);padding:8px;border-radius:8px;margin:8px 0}
 .toast{background:#1d2a1d;border:1px solid #3d6b3d;padding:8px;border-radius:8px;margin:8px 0}
 table{width:100%;border-collapse:collapse;font-size:13px}td{padding:6px 4px;border-bottom:1px solid #2a2a2a}
+.chips{display:flex;gap:6px;flex-wrap:wrap;margin:6px 0}.chips button{flex:1}
+button.on{border:2px solid var(--red)}button:disabled{opacity:.55;cursor:default}
+.num{max-width:90px;text-align:center}
+.visit{border-color:var(--gold);box-shadow:0 0 0 1px #d4af3755 inset}
+.mood{background:#141a14;border-color:#2f4a2f}.mood.broke{background:#1c1212;border-color:#5a2222}
+.mood.celebrate{background:#1d1a10;border-color:#6b5a22}.mood.encourage{background:#161616;border-color:#3a3a3a}
+.news{border-right:3px solid #2a2a2a}.news.unread{border-right-color:var(--gold);background:#191919}
+.news.celebrate{border-right-color:var(--gold)}.news.encourage{border-right-color:#8a6d1f}
+.achgrid{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.ach{background:var(--card);border:1px solid #2a2a2a;border-radius:10px;padding:8px;opacity:.55}
+.ach.on{opacity:1;border-color:var(--gold)}
+.ach .mut{font-size:12px}
+.nowrap{white-space:nowrap}
+label.opt{display:block;padding:6px 0;font-size:14px}label.opt input{width:auto;margin-left:6px}
+.staff .row{gap:6px}
+.dot{background:var(--red);color:#fff;border-radius:9px;padding:0 5px;font-size:10px}
+@media(max-width:420px){.achgrid{grid-template-columns:1fr}}
+.citywrap{position:fixed;inset:0 0 56px 0;background:#070707;z-index:5}
+#c3d{position:absolute;inset:0}
+.hud{position:absolute;top:8px;right:8px;width:min(272px,44vw);background:#0b0b0bd0;border:1px solid #d4af3799;border-radius:12px;padding:8px 10px;font-size:12px;z-index:6;backdrop-filter:blur(4px)}
+.hud .hudtip{color:#9a9a9a;font-size:11px;margin-top:4px}
+.citybar{position:absolute;top:96px;left:8px;max-width:44vw;display:flex;flex-direction:column;gap:4px;z-index:6}
+.citybar .citybtn{margin:0;padding:4px 8px;font-size:12px;background:#0b0b0bd0;border:1px solid #d4af3766;border-radius:8px;text-align:right}
+.hud select{width:auto;margin:0 4px}
+.citybtn{margin:2px;padding:5px 8px;font-size:12px}
+.hero .big{font-size:34px;font-weight:700;letter-spacing:.5px;margin:2px 0 10px}
+.hero .big .unit{font-size:16px;font-weight:400}
+.tiles{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin:10px 0}
+.tile{background:#101010;border:1px solid #2a2a2a;border-radius:10px;padding:8px;text-align:center}
+.tile b{font-size:18px;display:block}
+.grid{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin:10px 0}
+.gbtn{background:#0f0f0f;border:1px solid var(--gold);color:var(--gold);border-radius:12px;padding:14px 8px;font-size:15px;font-weight:700;display:flex;flex-direction:column;gap:2px}
+.gbtn .mut{color:var(--mut);font-weight:400;font-size:12px}
+.gbtn:active{background:#1a1710}
+.prompt{position:absolute;bottom:16px;left:50%;transform:translateX(-50%);background:#0b0b0bdd;border:1px solid #d4af37;padding:8px 12px;border-radius:10px;z-index:7;white-space:nowrap;font-size:14px}
+#joy{position:absolute;bottom:18px;right:18px;width:110px;height:110px;border-radius:50%;border:2px solid #d4af3766;background:#00000055;z-index:7;touch-action:none}
+@media(min-width:760px){#joy{display:none}}
+.card .row input[type=number]{margin:0}
 </style>
 </head>
 <body>
 <header><h1>ابني شركة – EBNY SHERKAH 🇪🇬</h1><p>ابدأ بـ50 ألف جنيه... وابنِ إمبراطوريتك.</p></header>
 <main id="app"></main>
+<script type="module" src="3d.js"></script>
 <script src="app.js"></script>
 </body>
 </html>

@@ -3,7 +3,10 @@ const app = document.getElementById('app');
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const fmt = n => Math.round(Number(n)).toLocaleString('ar-EG');
 const uid = () => (crypto.randomUUID ? crypto.randomUUID() : String(Date.now()) + Math.random());
-let S = null, tab = 'home', note = null, mode = 'login';
+let S = null, tab = 'home', note = null, mode = 'login', manageId = null;
+let q3d = localStorage.getItem('ebny3d.q') || (/Android|iPhone|iPad|Mobile/i.test(navigator.userAgent) ? 'low' : 'medium');
+let nearCo = null;
+let tod3d = localStorage.getItem('ebny3d.tod') || 'day';
 
 async function api(url, body) {
   const o = { method: body === undefined ? 'GET' : 'POST', credentials: 'same-origin', headers: {} };
@@ -14,8 +17,12 @@ async function api(url, body) {
   return j;
 }
 async function run(url, body) {
-  try { const j = await api(url, body); if (j.state) S = j.state; note = j.msg ? { ok: true, t: j.msg } : null; }
-  catch (e) { note = { ok: false, t: e.message }; }
+  try {
+    const j = await api(url, body); if (j.state) S = j.state;
+    const got = j.unlocked || [];
+    note = got.length ? { ok: true, t: `🏆 إنجاز: ${got.map(a => a.name).join('، ')} (+${got.reduce((s, a) => s + a.xp, 0)} خبرة)` }
+      : j.msg ? { ok: true, t: j.msg } : null;
+  } catch (e) { note = { ok: false, t: e.message }; }
   render();
 }
 async function load() { try { S = (await api('/api/state')).state; } catch { S = null; } render(); }
@@ -35,45 +42,269 @@ function authView() {
 
 function timeLeft(d) {
   const ms = new Date(d) - Date.now(); if (ms <= 0) return '';
-  const h = Math.floor(ms / 3600000); return `${Math.floor(h / 24)} يوم و ${h % 24} ساعة`;
+  const h = Math.floor(ms / 3600000);
+  if (h >= 24) return `${Math.floor(h / 24)} يوم و ${h % 24} ساعة`;
+  if (h >= 1) return `${h} ساعة و ${Math.floor((ms % 3600000) / 60000)} دقيقة`;
+  return `${Math.max(1, Math.floor(ms / 60000))} دقيقة`;
+}
+function dur(seconds) {
+  if (seconds < 60) return `${Math.round(seconds)} ثانية`;
+  const m = Math.floor(seconds / 60);
+  if (m < 60) return `${m} دقيقة`;
+  const h = Math.floor(m / 60);
+  if (h < 24) return `${h} ساعة و ${m % 60} دقيقة`;
+  return `${Math.floor(h / 24)} يوم و ${h % 24} ساعة`;
+}
+
+function visitBanner() {
+  const v = S.lastVisit; if (!v) return '';
+  const when = v.capped ? ` (أقصى تعويض ${S.rates.maxOfflineHours} ساعة)` : '';
+  const good = v.net >= 0;
+  return `<div class="card visit"><h3>${good ? '💰' : '⚠️'} ملخص غيابك</h3>
+  <div class="mut">آخر ${dur(v.seconds)}${when}</div>
+  <div class="row"><span>إيرادات</span><b class="gold">${fmt(v.revenue)} ج.م</b></div>
+  <div class="row"><span>مصاريف</span><b class="red">${fmt(v.costs)} ج.م</b></div>
+  ${v.interest ? `<div class="row"><span>فايدة</span><b class="red">${fmt(v.interest)} ج.م</b></div>` : ''}
+  ${v.investorPaid ? `<div class="row"><span>نصيب المستثمرين</span><b>${fmt(v.investorPaid)} ج.م</b></div>` : ''}
+  ${v.reserveAdded ? `<div class="row"><span>احتياطي الشركات</span><b>${fmt(v.reserveAdded)} ج.م</b></div>` : ''}
+  ${v.devAdded ? `<div class="row"><span>تطوير</span><b>${fmt(v.devAdded)} ج.م</b></div>` : ''}
+  <div class="row"><span>صافي التغيير في الرصيد</span><b class="${good ? 'gold' : 'red'}">${Math.abs(v.net) < 1 ? '٠' : fmt(v.net)} ج.م</b></div>
+  <div class="row"><span>خبرة + ثقة</span><b>+${fmt(v.xpGain)} / ${v.trustDelta >= 0 ? '+' : ''}${Number(v.trustDelta).toFixed(1)}</b></div>
+  <button data-act="ack" data-id="${v.id}">تم</button></div>`;
 }
 
 function home() {
-  const u = S.user, e = S.econ;
+  const u = S.user, e = S.econ, r = S.rates;
   const pct = u.levelTo ? Math.min(100, (u.xp - u.levelFrom) / (u.levelTo - u.levelFrom) * 100) : 100;
-  return `<div class="card"><h3>${esc(u.name)} – ${esc(u.levelName)}</h3>
-  <div class="row"><span>الرصيد</span><b class="${u.cash < 0 ? 'red' : 'gold'}">${fmt(u.cash)} ج.م</b></div>
-  <div class="row"><span>صافي الثروة</span><b>${fmt(S.net)} ج.م</b></div>
-  <div class="row"><span>الثقة</span><b>${u.trust.toFixed(1)} / 100</b></div>
-  <div class="mut">الخبرة: ${fmt(u.xp)}${u.levelTo ? ' / ' + fmt(u.levelTo) : ''}</div>
+  const bookValue = S.companies.reduce((sum, k) => sum + Number(k.value) * (1 - Number(k.equity_sold) / 100), 0);
+  const tiles = [
+    ['co', 'شركاتي', `${S.companies.length}`],
+    ['mk', 'فرص السوق', S.openProposals ? `${S.openProposals} جديد` : '—'],
+    ['news', 'الأخبار', S.unread ? `${S.unread} جديد` : '—'],
+    ['sh', 'شارك تانك', S.shark.canEnter ? 'متاح' : 'مقفول']
+  ];
+  return `${visitBanner()}
+  <div class="card mood ${esc(S.mood.key)}"><div>${esc(S.mood.line)}</div></div>
+
+  <div class="card hero"><div class="mut">رأس المال المتاح</div>
+  <div class="big ${u.cash < 0 ? 'red' : 'gold'}">${fmt(u.cash)} <span class="unit">ج.م</span></div>
+  <div class="tiles">
+    <div class="tile"><div class="mut">قيمة الشركات</div><b>${fmt(bookValue)}</b></div>
+    <div class="tile"><div class="mut">السمعة (الثقة)</div><b class="${u.trust < 40 ? 'red' : 'gold'}">${Number(u.trust).toFixed(1)}</b></div>
+  </div>
+  <div class="row"><span class="mut">صافي الثروة</span><b>${fmt(S.net)} ج.م</b></div>
+  <div class="row"><span class="mut">${esc(u.levelName)}</span><span class="mut">الخبرة ${fmt(u.xp)}${u.levelTo ? ' / ' + fmt(u.levelTo) : ''}</span></div>
   <div class="bar"><i style="width:${pct}%"></i></div></div>
+
+  <div class="grid">${tiles.map(([t, label, sub]) => `<button class="gbtn" data-tab="${t}">${esc(label)}<span class="mut">${esc(sub)}</span></button>`).join('')}</div>
+
+  <div class="card"><h3>📈 الخبرة (XP)</h3>
+  <div class="row"><span>إجمالي الخبرة</span><b class="gold">${fmt(u.xp)}</b></div>
+  <div class="mut">الخبرة بتزيد كل ثانية حسب حجم شركاتك وأصولك. الخبرة بتفتح مستويات، والمستوى بيفتح شركات وموظفين أكتر.</div></div>
+
+  <div class="card"><h3>🤝 الثقة</h3>
+  <div class="row"><span>الثقة</span><b class="${u.trust < 40 ? 'red' : 'gold'}">${Number(u.trust).toFixed(1)} من 100</b></div>
+  <div class="bar"><i style="width:${Number(u.trust)}%"></i></div>
+  <div class="mut">الثقة منفصلة عن الخبرة. بتزيد مع الأرباح المستمرة وبتقع مع الخسارة والرصيد السالب. المستثمرين بيدفعوا أكتر لمين بيثقوا فيه، وفايدة السلفة ${(Number(r.loanRate) * 100).toFixed(1)}% في الساعة × ${(1.5 - Number(u.trust) / 100).toFixed(2)} حسب ثقتك.</div></div>
+
   ${e.crisis_name ? `<div class="alert">⚠️ أزمة: ${esc(e.crisis_name)} (الإيرادات أقل لكل الشركات)</div>` : ''}
-  <div class="card"><div class="mut">التضخم: ×${Number(e.inflation).toFixed(3)} • كل ساعة حقيقية = يوم في اللعبة. الخبرة بتزيد يوميًا حسب أصولك وشركاتك وعقاراتك. لو الرصيد نزل تحت الصفر الديون بتزيد 1.5% يوميًا والثقة بتقع.</div></div>`;
+  <div class="card"><div class="mut">التضخم: ×${Number(e.inflation).toFixed(3)} • اللعبة بتشتغل بالوقت الحقيقي: الإيرادات والمصاريف بتتحسب بالساعة على السيرفر، حتى وإنت مش موجود. أقصى تعويض للغياب ${r.maxOfflineHours} ساعة. المرتب ${fmt(r.wage)}/ساعة، والمعيشة ${fmt(r.living)}/ساعة.</div></div>`;
+}
+
+function companyCard(k) {
+  const total = Object.values(k.staff || {}).reduce((a, b) => a + Number(b), 0);
+  return `<div class="card"><h3>${esc(k.name)}</h3>
+  <div class="mut">${esc(S.sectors[k.sector].name)} • مستوى ${k.level}/5 • ${fmt(total)} موظف • ${k.sites.branch} فرع • ${k.sites.factory} مصنع</div>
+  <div class="row"><span>ربح/ساعة</span><b class="${Number(k.last_profit) < 0 ? 'red' : 'gold'}">${fmt(k.last_profit)}</b></div>
+  <div class="row"><span>القيمة</span><b>${fmt(k.value)}</b></div>
+  <button data-act="manage" data-id="${k.id}">إدارة الشركة</button></div>`;
 }
 
 function companies() {
+  if (manageId) return manage();
   const opts = Object.entries(S.sectors).map(([k, s]) => `<option value="${k}">${esc(s.name)} – ${fmt(s.setup)} ج.م</option>`).join('');
-  const list = S.companies.map(k => `<div class="card"><h3>${esc(k.name)}</h3>
-  <div class="mut">${esc(S.sectors[k.sector].name)} • مستوى ${k.level}/5 • موظفين ${k.employees}/${3 * k.level}</div>
-  <div class="row"><span>القيمة</span><b>${fmt(k.value)}</b></div>
-  <div class="row"><span>آخر ربح يومي</span><b class="${Number(k.last_profit) < 0 ? 'red' : ''}">${fmt(k.last_profit)}</b></div>
-  ${Number(k.equity_sold) > 0 ? `<div class="mut">مباع للمستثمرين: ${k.equity_sold}%</div>` : ''}
-  <button data-act="hire" data-id="${k.id}">تعيين موظف (5,000)</button>
-  <button data-act="upgrade" data-id="${k.id}">تطوير (${fmt(S.sectors[k.sector].setup * k.level * 1.2)})</button>
-  <button class="danger" data-act="sellco" data-id="${k.id}">بيع الشركة</button></div>`).join('');
   return `<div class="card"><h3>تأسيس شركة (${S.companies.length}/${S.maxCompanies})</h3>
-  <form data-form="company"><input name="name" placeholder="اسم الشركة" required maxlength="40"><select name="sector">${opts}</select><button>تأسيس</button></form></div>${list}`;
+  <form data-form="company"><input name="name" placeholder="اسم الشركة" required maxlength="40"><select name="sector">${opts}</select><button>تأسيس</button></form></div>
+  ${S.companies.map(companyCard).join('') || '<div class="mut">مفيش شركات لسه. ابدأ بواحدة صغيرة.</div>'}`;
+}
+
+function manage() {
+  const k = S.companies.find(x => x.id === manageId);
+  if (!k) { manageId = null; return companies(); }
+  const sec = S.sectors[k.sector];
+  const staff = k.staff || {};
+  const total = Object.values(staff).reduce((a, b) => a + Number(b), 0);
+  const price = Number(k.price_index) || 1;
+  const vol = Math.max(0.35, 1 + sec.elastic * (1 - price));
+  const rows = Object.entries(S.roles).map(([role, r]) => {
+    const n = Number(staff[role] || 0);
+    return `<div class="row staff"><span>${esc(r.name)} ×${n}<br><span class="mut">${esc(r.note)} • ${fmt(r.salary)}/ساعة</span></span>
+      <span class="nowrap"><button class="sec" data-act="fire" data-id="${k.id}" data-role="${role}" ${n ? '' : 'disabled'}>−</button>
+      <button data-act="hire2" data-id="${k.id}" data-role="${role}">+ ${fmt(r.hire)}</button></span></div>`;
+  }).join('');
+  return `<button class="sec" data-act="back">→ كل الشركات</button>
+  <div class="card"><h3>${esc(k.name)}</h3>
+  <div class="mut">${esc(sec.name)} • مستوى ${k.level}/5</div>
+  <div class="row"><span>ربح/ساعة</span><b class="${Number(k.last_profit) < 0 ? 'red' : 'gold'}">${fmt(k.last_profit)}</b></div>
+  <div class="row"><span>احتياطي</span><b>${fmt(k.reserve)}</b></div>
+  <div class="row"><span>أعلى ربح/ساعة</span><b>${fmt(k.peak_profit)}</b></div>
+  ${Number(k.equity_sold) > 0 ? `<div class="mut">مستثمرين: ${k.equity_sold}% • اتدفع لهم ${fmt(k.investor_paid)}</div>` : ''}</div>
+
+  <div class="card"><h3>السعر</h3>
+  <div class="mut">سعر السوق ×1.00. لما ترفع السعر الناس بتقل: الإيراد المتوقع دلوقتي ×${(price * vol).toFixed(2)} والطلب ×${vol.toFixed(2)}.</div>
+  <form data-form="price" data-id="${k.id}"><input name="price" type="number" step="0.05" min="${S.priceMin}" max="${S.priceMax}" value="${price}"><button>حدّد السعر</button></form></div>
+
+  <div class="card"><h3>الإعلان</h3>
+  <div class="mut">بتدفع كل ساعة، وأول جنيه بيجيب أكتر من الأخير. أقصى ${fmt(sec.rev * S.maxAds)} في الساعة.</div>
+  <form data-form="ads" data-id="${k.id}"><input name="spend" type="number" min="0" max="${Math.round(sec.rev * S.maxAds)}" step="50" value="${Math.round(Number(k.ad_spend))}"><button>حفظ الإعلان</button></form></div>
+
+  <div class="card"><h3>الفريق (${total}/${S.staffCap * k.level})</h3>${rows}</div>
+
+  <div class="card"><h3>الفروع والمصانع</h3>
+  <div class="row"><span>فروع: ${k.sites.branch}/${2 * k.level}<br><span class="mut">أول فرع +40% إيراد وكل واحد بعده أقل • إيجار ${fmt(S.branchRent)}/ساعة</span></span>
+  <button data-act="site" data-id="${k.id}" data-kind="branch">فرع (${fmt(Math.round(sec.setup * S.branchSetup))})</button></div>
+  <div class="row"><span>مصانع: ${k.sites.factory}/${k.level}<br><span class="mut">بتقلل تكلفة الخامات • صيانة ${fmt(S.factoryUpkeep)}/ساعة</span></span>
+  <button data-act="site" data-id="${k.id}" data-kind="factory">مصنع (${fmt(Math.round(sec.setup * S.factorySetup))})</button></div></div>
+
+  <div class="card"><button data-act="upgrade" data-id="${k.id}">تطوير الشركة (${fmt(sec.setup * k.level * S.rates.upgradeMult)})</button>
+  <button class="danger" data-act="sellco" data-id="${k.id}">بيع الشركة</button></div>`;
 }
 
 function assets() {
   const hasRent = S.assets.some(a => a.kind === 'villa' && a.mode === 'rent');
   const cat = Object.entries(S.catalog).map(([k, c]) => `<div class="card"><h3>${esc(c.name)}</h3>
-  <div class="row"><span>السعر</span><b>${fmt(c.price)}</b></div><div class="mut">صيانة يومية: ${fmt(c.upkeep)}</div>
+  <div class="row"><span>السعر</span><b>${fmt(c.price)}</b></div><div class="mut">صيانة/ساعة: ${fmt(c.upkeep)}</div>
   <button data-act="buy" data-kind="${k}">شراء</button>
-  ${k === 'villa' && !hasRent ? `<button class="sec" data-act="rent">إيجار (${fmt(c.rent)} يوميًا)</button>` : ''}</div>`).join('');
+  ${k === 'villa' && !hasRent ? `<button class="sec" data-act="rent">إيجار (${fmt(c.rent)}/ساعة)</button>` : ''}</div>`).join('');
   const mine = S.assets.map(a => `<div class="row card"><span>${esc(S.catalog[a.kind].name)} (${a.mode === 'rent' ? 'إيجار' : 'ملك'})</span>
   <button class="sec" data-act="sellasset" data-id="${a.id}">${a.mode === 'rent' ? 'إلغاء الإيجار' : 'بيع (75%)'}</button></div>`).join('');
   return `<h3 class="gold">أصولي</h3>${mine || '<div class="mut">مفيش أصول لسه</div>'}<h3 class="gold">السوق</h3>${cat}`;
+}
+
+function news() {
+  const items = S.news.length ? S.news.map(n => `<div class="card news ${n.read ? '' : 'unread'} ${esc(n.tone)}">
+    <div class="row"><b>${esc(n.title)}</b><span class="mut">${n.read ? '' : 'جديد'}</span></div>
+    <div>${esc(n.body)}</div></div>`).join('') : '<div class="mut">مفيش أخبار لسه. أول ما يحصل حاجة تستاهل، هتلاقيها هنا.</div>';
+  const done = S.achievements.filter(a => a.unlocked).length;
+  const achs = S.achievements.map(a => `<div class="ach ${a.unlocked ? 'on' : ''}">
+    <b>${a.unlocked ? '🏆' : '🔒'} ${esc(a.name)}</b>
+    <div class="mut">${esc(a.desc)} • ${a.xp} خبرة</div></div>`).join('');
+  return `<div class="row"><h3 class="gold">مركز الأخبار</h3>
+  ${S.unread ? `<button class="sec" data-act="readall">علّم الكل مقروء</button>` : ''}</div>
+  ${items}
+  <h3 class="gold">الإنجازات (${done}/${S.achievements.length})</h3>
+  <div class="achgrid">${achs}</div>`;
+}
+
+function termsLine(t) {
+  const bits = [];
+  if (t.amount) bits.push(`مبلغ ${fmt(t.amount)} ج.م`);
+  if (t.equity) bits.push(`مقابل ${t.equity}% من الشركة`);
+  if (t.upfront) bits.push(`مقدم ${fmt(t.upfront)} ج.م`);
+  if (t.perHour) bits.push(`${fmt(t.perHour)} ج.م كل ساعة`);
+  if (t.revBoost) bits.push(`إيراد +${Math.round((Number(t.revBoost) - 1) * 100)}%`);
+  if (t.cogsAdd) bits.push(`خامات +${Math.round(Number(t.cogsAdd) * 100)} نقطة`);
+  if (t.durationHours) bits.push(`لمدة ${t.durationHours} ساعة`);
+  return bits.join(' • ');
+}
+
+function market() {
+  const open = S.proposals.filter(p => p.status === 'open');
+  const past = S.proposals.filter(p => p.status !== 'open');
+  const live = S.contracts.filter(x => x.status === 'active');
+  const card = p => `<div class="card news unread">
+    <div class="row"><b>${esc(p.title)}</b><span class="mut">${esc(p.kindName || '')}</span></div>
+    <div class="mut">من ${esc(p.from)} • ينتهي بعد ${timeLeft(p.expiresAt) || 'لحظات'}</div>
+    <p>${esc(p.body)}</p>
+    <div class="mut">${esc(termsLine(p.terms))}</div>
+    <button data-act="paccept" data-id="${p.id}">قبول</button>
+    ${p.negotiated ? '' : `<button class="sec" data-act="pnego" data-id="${p.id}">تفاوض</button>`}
+    <button class="sec" data-act="pdecline" data-id="${p.id}">رفض</button></div>`;
+  const ct = x => `<div class="card"><div class="row"><b>${esc(x.from)}</b><span class="mut">${esc(x.kindName || '')}</span></div>
+    <div class="mut">${esc(termsLine(x.terms))} • باقي ${timeLeft(x.endsAt) || 'بيخلص'}</div>
+    ${x.breaches ? `<div class="red">تأخير في الالتزام: ${x.breaches}/3</div>` : ''}</div>`;
+  return `<h3 class="gold">فرص السوق</h3>
+  <div class="mut">عروض بتيجي من شركات ومستثمرين. كل عرض ليه مكسب ومخاطرة، والرفض مجاني.</div>
+  ${open.length ? open.map(card).join('') : '<div class="mut">مفيش عروض مفتوحة دلوقتي. بتوصل مع الوقت.</div>'}
+  ${live.length ? `<h3 class="gold">عقود شغالة</h3>${live.map(ct).join('')}` : ''}
+  ${past.length ? `<h3 class="gold">عروض سابقة</h3>${past.slice(0, 6).map(p => `<div class="row card"><span>${esc(p.title)}<br><span class="mut">${esc(termsLine(p.terms))}</span></span><span class="mut">${p.status === 'accepted' ? 'اتقبل' : p.status === 'declined' ? 'مرفوض' : p.status === 'expired' ? 'انتهى' : p.status}</span></div>`).join('')}` : ''}`;
+}
+
+function city() {
+  const q = ['low', 'medium', 'high'].map(x => `<option value="${x}" ${q3d === x ? 'selected' : ''}>${{ low: 'منخفضة', medium: 'متوسطة', high: 'عالية' }[x]}</option>`).join('');
+  return `<div class="citywrap">
+    <div id="c3d"></div>
+    <div class="hud">
+      <div class="row"><b>مدينتك</b><span class="mut">${S.companies.length} مبنى ليك</span></div>
+      <div class="row"><span class="mut">الرصيد</span><b class="gold">${fmt(S.user.cash)} ج.م</b></div>
+      <div class="row"><span class="mut">جودة</span><select data-act="q3d">${q}</select></div>
+      <div class="row"><span class="mut">وقت اليوم</span><select data-act="t3d">${['day', 'night'].map(x => `<option value="${x}" ${tod3d === x ? 'selected' : ''}>${x === 'day' ? 'نهار' : 'ليل'}</option>`).join('')}</select></div>
+      <div class="hudtip">اسحب تلف الكاميرا · WASD تمشي · على الموبايل الجويستيك</div>
+    </div>
+    <div class="citybar">
+      ${S.companies.map(k => `<button class="sec citybtn" data-act="enter3d" data-id="${k.id}">${esc(k.name)}</button>`).join('') || '<div class="mut">مفيش شركات لسه.</div>'}
+    </div>
+    <div id="nearBox" class="prompt" style="display:none"></div>
+    <div id="carBox" class="prompt" style="display:none;bottom:64px"></div>
+    <div id="garageBox" class="prompt" style="display:none;bottom:112px"></div>
+    <div id="insideBox" class="prompt" style="display:none"></div>
+    <div id="joy"></div>
+  </div>`;
+}
+
+function mount3d(tries) {
+  const el = document.getElementById('c3d');
+  if (!el) return;
+  if (!window.EBNY3D) { if ((tries || 0) < 20) setTimeout(() => mount3d((tries || 0) + 1), 150); return; }
+  window.__EBNY_COMPANIES = S.companies;
+  window.EBNY3D.start(el, S.companies, {
+    quality: q3d,
+    timeOfDay: tod3d,
+    assets: S.assets,
+    onGarage: (on) => {
+      const box = document.getElementById('garageBox');
+      if (!box) return;
+      if (on) {
+        box.innerHTML = `الجراج هنا <button data-act="garage">ادخل الجراج</button>`;
+        box.style.display = 'block';
+      } else box.style.display = 'none';
+    },
+    onCar: (st) => {
+      const box = document.getElementById('carBox');
+      if (!box) return;
+      if (st === 'near') {
+        box.innerHTML = `العربية واقفة هنا <button data-act="car">اركب</button>`;
+        box.style.display = 'block';
+      } else if (st === 'in') {
+        box.innerHTML = `سايق <span class="mut">· WASD أو الأسهم · <b>E</b> تنزل</span> <button data-act="car">انزل</button>`;
+        box.style.display = 'block';
+      } else box.style.display = 'none';
+    },
+    onNear: (id, o) => {
+      nearCo = o ? { id, name: o.name } : null;
+      const box = document.getElementById('nearBox');
+      if (!box) return;
+      if (nearCo) {
+        box.innerHTML = `قربت من <b>${esc(nearCo.name)}</b> <button data-act="enter3d" data-id="${nearCo.id}">ادخل</button>`;
+        box.style.display = 'block';
+      } else box.style.display = 'none';
+    }
+  });
+  const joy = document.getElementById('joy');
+  if (joy) {
+    let active = false, cx = 0, cy = 0;
+    const set = (e) => {
+      const r = joy.getBoundingClientRect();
+      const dx = (e.clientX - (r.left + r.width / 2)) / (r.width / 2);
+      const dy = (e.clientY - (r.top + r.height / 2)) / (r.height / 2);
+      window.EBNY3D.joystick(true, Math.max(-1, Math.min(1, dx)), Math.max(-1, Math.min(1, dy)));
+    };
+    joy.addEventListener('pointerdown', e => { active = true; joy.setPointerCapture(e.pointerId); set(e); });
+    joy.addEventListener('pointermove', e => { if (active) set(e); });
+    const end = () => { active = false; window.EBNY3D.joystick(false, 0, 0); };
+    joy.addEventListener('pointerup', end);
+    joy.addEventListener('pointercancel', end);
+  }
 }
 
 function shark() {
@@ -83,20 +314,32 @@ function shark() {
   else if (!S.companies.length) h += '<div class="alert">لازم يبقى عندك شركة الأول.</div>';
   else {
     const opts = S.companies.map(k => `<option value="${k.id}">${esc(k.name)}</option>`).join('');
-    h += `<div class="card"><h3>قدّم مشروعك (مرة كل 10 أيام)</h3><form data-form="pitch">
+    const askOpts = Object.entries(S.askTypes).map(([k, v]) => `<option value="${k}">${esc(v.name)} — ${esc(v.note)}</option>`).join('');
+    h += `<div class="card"><h3>قدّم مشروعك (مرة كل ${S.rates.sharkCooldownHours} ساعة)</h3><form data-form="pitch">
     <select name="company_id">${opts}</select>
+    <select name="ask_type">${askOpts}</select>
     <input name="ask" type="number" min="1000" placeholder="التمويل المطلوب (جنيه)" required>
     <input name="equity" type="number" min="1" max="49" step="0.5" placeholder="النسبة اللي هتبيعها %" required>
     <textarea name="message" rows="3" maxlength="500" placeholder="كلّم المستثمرين: أنا عايز تمويل وخبرة..."></textarea>
     <button>ادخل شارك تانك</button></form></div>`;
   }
-  if (s) {
+  if (s && s.stage === 'questions' && s.questions) {
+    h += `<div class="card"><h3>أسئلة المستثمرين</h3>
+    <div class="mut">جاوب بصراحة. الإجابات بتأثر على العرض اللي هتاخده.</div>
+    <form data-form="answers" data-id="${s.id}">
+    ${s.questions.map((q, i) => `<div class="card"><b>${esc(q.q)}</b>
+      ${q.opts.map((o, j) => `<label class="opt"><input type="radio" name="q${i}" value="${j}" ${j === 0 ? 'checked' : ''} required> ${esc(o)}</label>`).join('')}
+    </div>`).join('')}
+    <button>ابعت الإجابات</button></form></div>`;
+  }
+  if (s && s.stage !== 'questions') {
     h += `<div class="card"><h3>آخر جلسة (${s.status === 'open' ? 'مفتوحة' : s.status === 'accepted' ? 'تمت الصفقة' : 'خسرت'})</h3>`;
     s.offers.forEach((o, i) => {
       h += `<div class="card"><b>${esc(o.name)}</b> <span class="mut">${esc(o.title)}</span><p>${esc(o.line)}</p>
       ${o.decision !== 'out' && s.status === 'open' ? `<button data-act="accept" data-sid="${s.id}" data-idx="${i}">قبول (${fmt(o.amount)} مقابل ${o.equity}%)</button>` : ''}</div>`;
     });
     if (s.tips) h += `<div class="alert"><b>نصايح:</b><br>${s.tips.map(esc).join('<br>')}</div>`;
+    if (s.quality != null) h += `<div class="mut">تقييم إجاباتك: ${Math.round(Number(s.quality) * 100)}%</div>`;
     h += '</div>';
   }
   return h;
@@ -107,36 +350,126 @@ function ledger() {
   <td class="${Number(l.amount) < 0 ? 'red' : 'gold'}">${fmt(l.amount)}</td><td class="mut">${fmt(l.balance_after)}</td></tr>`).join('')}</table></div>`;
 }
 
+function distributionCard() {
+  const d = S.dist;
+  const row = (k, label, hint) => `<div class="row"><span>${label}<br><span class="mut">${hint}</span></span>
+    <input type="number" min="0" max="100" step="1" class="num" name="${k}" value="${d[k]}" data-dist="${k}"></div>`;
+  return `<div class="card"><h3>توزيع الأرباح</h3>
+  <div class="mut">كل ربح شركة بيتقسم كده بعد حق المستثمرين. المجموع لازم 100%.</div>
+  ${row('owner', 'المالك (كاش)', 'يدخل رصيدك')}
+  ${row('bonus', 'مكافآت الموظفين', 'بتخرج من الكاش بس بترفع إنتاجية الشركة')}
+  ${row('reserve', 'احتياطي', 'يغطي خسائر الشركة قبل ما تلمس رصيدك')}
+  ${row('dev', 'تطوير', 'بيكبّر قيمة الشركة')}
+  <div class="row"><span>المجموع</span><b id="distsum" class="${d.owner + d.bonus + d.reserve + d.dev === 100 ? 'gold' : 'red'}">${d.owner + d.bonus + d.reserve + d.dev}%</b></div>
+  <button data-act="savedist">حفظ التوزيع</button></div>`;
+}
+
 function settings() {
-  return `<div class="card"><h3>تغيير كلمة المرور</h3><form data-form="pw">
+  const on = (S.user.mode || '2d') === '3d';
+  return `<div class="card"><h3>وضع اللعب</h3>
+  <div class="mut">الوضع العادي إدارة الشركات بالأرقام. وضع المدينة بيديك نفس شركاتك على الأرض، بتمشي فيها وتدخلها. نفس الحساب ونفس الفلوس في الوضعين.</div>
+  <div class="row"><span>${on ? 'وضع المدينة مفعّل' : 'وضع الإدارة'}</span>
+  <button data-act="setmode" data-mode="${on ? '2d' : '3d'}">${on ? 'رجّعني للإدارة' : 'فعّل وضع المدينة'}</button></div></div>
+  ${distributionCard()}
+  ${ledger()}
+  <div class="card"><h3>تغيير كلمة المرور</h3><form data-form="pw">
   <input name="old" type="password" placeholder="القديمة" required><input name="next" type="password" placeholder="الجديدة" minlength="8" required><button>تغيير</button></form></div>
   <button class="danger" data-act="logout">تسجيل الخروج</button>`;
 }
 
-const TABS = [['home', 'الرئيسية', home], ['co', 'شركاتي', companies], ['as', 'عقارات', assets], ['sh', 'شارك تانك', shark], ['lg', 'السجل', ledger], ['st', 'إعدادات', settings]];
+const BASE_TABS = [['home', 'الرئيسية', home], ['co', 'شركاتي', companies], ['as', 'عقارات', assets],
+  ['mk', 'فرص', market], ['news', 'أخبار', news], ['sh', 'شارك تانك', shark], ['st', 'إعدادات', settings]];
+function tabs() {
+  if (!S) return BASE_TABS;
+  return (S.user.mode || '2d') === '3d' ? [['city', 'المدينة', city]].concat(BASE_TABS) : BASE_TABS;
+}
 function render() {
   if (!S) { app.innerHTML = authView(); document.querySelector('nav')?.remove(); return; }
-  const view = TABS.find(t => t[0] === tab)[2];
+  const T = tabs();
+  if (!T.find(t => t[0] === tab)) tab = 'home';
+  const view = T.find(t => t[0] === tab)[2];
   app.innerHTML = (note ? `<div class="${note.ok ? 'toast' : 'alert'}">${esc(note.t)}</div>` : '') + view();
+  if (window.EBNY3D) window.EBNY3D.stop();
+  if (tab === 'city') mount3d();
   let nav = document.querySelector('nav');
   if (!nav) { nav = document.createElement('nav'); document.body.appendChild(nav); }
-  nav.innerHTML = TABS.map(t => `<button data-tab="${t[0]}" class="${t[0] === tab ? 'on' : ''}">${t[1]}</button>`).join('');
+  nav.innerHTML = T.map(t => {
+    const badge = t[0] === 'news' && S.unread ? ` <span class="dot">${S.unread}</span>`
+      : t[0] === 'mk' && S.openProposals ? ` <span class="dot">${S.openProposals}</span>` : '';
+    return `<button data-tab="${t[0]}" class="${t[0] === tab ? 'on' : ''}">${t[1]}${badge}</button>`;
+  }).join('');
 }
+
+document.addEventListener('change', e => {
+  if (e.target.dataset && e.target.dataset.act === 't3d') {
+    tod3d = e.target.value;
+    localStorage.setItem('ebny3d.tod', tod3d);
+    if (window.EBNY3D) window.EBNY3D.setTimeOfDay(tod3d);
+  }
+  if (e.target.dataset && e.target.dataset.act === 'q3d') {
+    q3d = e.target.value;
+    localStorage.setItem('ebny3d.q', q3d);
+    if (window.EBNY3D) window.EBNY3D.setQuality(q3d);
+  }
+});
+
+document.addEventListener('input', e => {
+  if (!e.target.dataset.dist) return;
+  const sum = [...document.querySelectorAll('[data-dist]')].reduce((s, i) => s + (Number(i.value) || 0), 0);
+  const el = document.getElementById('distsum');
+  if (el) { el.textContent = sum + '%'; el.className = sum === 100 ? 'gold' : 'red'; }
+});
 
 document.addEventListener('click', async e => {
   const t = e.target.closest('[data-tab],[data-act]'); if (!t) return;
-  if (t.dataset.tab) { tab = t.dataset.tab; note = null; return render(); }
+  if (t.dataset.tab) { tab = t.dataset.tab; note = null; if (tab !== 'co') manageId = null; return render(); }
   const d = t.dataset;
   switch (d.act) {
     case 'mode': mode = mode === 'login' ? 'register' : 'login'; note = null; return render();
     case 'logout': await api('/api/logout', {}); S = null; note = null; return render();
-    case 'hire': return run(`/api/company/${d.id}/hire`, {});
+    case 'ack': return run('/api/visit/ack', { id: Number(d.id) });
+    case 'manage': manageId = Number(d.id); note = null; return render();
+    case 'back': manageId = null; note = null; return render();
+    case 'hire2': return run(`/api/company/${d.id}/staff`, { role: d.role });
+    case 'fire': return run(`/api/company/${d.id}/staff/fire`, { role: d.role });
+    case 'site': return run(`/api/company/${d.id}/site`, { kind: d.kind });
     case 'upgrade': return run(`/api/company/${d.id}/upgrade`, {});
-    case 'sellco': if (confirm('متأكد إنك عايز تبيع الشركة؟ هتاخد 70% من قيمتها')) return run(`/api/company/${d.id}/sell`, {}); return;
+    case 'sellco': if (confirm('متأكد إنك عايز تبيع الشركة؟ هتاخد 70% من قيمتها + الاحتياطي')) { manageId = null; return run(`/api/company/${d.id}/sell`, {}); } return;
     case 'buy': return run('/api/asset/buy', { kind: d.kind });
     case 'rent': return run('/api/asset/rent-villa', {});
     case 'sellasset': return run(`/api/asset/${d.id}/sell`, {});
     case 'accept': return run('/api/shark/accept', { session_id: Number(d.sid), index: Number(d.idx) });
+    case 'readall': return run('/api/news/read', { all: true });
+    case 'setmode': { const m = d.mode; try { const j = await api('/api/mode', { mode: m }); S = j.state; note = j.msg ? { ok: true, t: j.msg } : null; tab = m === '3d' ? 'city' : 'home'; } catch (e) { note = { ok: false, t: e.message }; } return render(); }
+    case 'enter3d': {
+      const ok = window.EBNY3D && window.EBNY3D.enter(Number(d.id));
+      const box = document.getElementById('insideBox'), nb = document.getElementById('nearBox');
+      if (ok) {
+        const k = S.companies.find(x => Number(x.id) === Number(d.id));
+        if (box) { box.innerHTML = `<b>${esc(k ? k.name : '')}</b> — ${k ? esc(S.sectors[k.sector].name) : ''} • ربح/ساعة ${k ? fmt(k.last_profit) : ''} <button data-act="exit3d">اخرج</button>`; box.style.display = 'block'; }
+        if (nb) nb.style.display = 'none';
+      }
+      return;
+    }
+    case 'car': { if (window.EBNY3D) window.EBNY3D.carToggle(); return; }
+    case 'garage': {
+      if (window.EBNY3D && window.EBNY3D.enterGarage()) {
+        const gb = document.getElementById('garageBox'), cb = document.getElementById('carBox');
+        if (gb) gb.style.display = 'none';
+        if (cb) cb.style.display = 'none';
+        const box = document.getElementById('insideBox');
+        if (box) { box.innerHTML = `جراج عربياتك <button data-act="exit3d">اخرج</button>`; box.style.display = 'block'; }
+      }
+      return;
+    }
+    case 'exit3d': { if (window.EBNY3D) window.EBNY3D.exit(); const box = document.getElementById('insideBox'); if (box) box.style.display = 'none'; return; }
+    case 'paccept': return run(`/api/proposal/${d.id}`, { action: 'accept' });
+    case 'pdecline': return run(`/api/proposal/${d.id}`, { action: 'decline' });
+    case 'pnego': return run(`/api/proposal/${d.id}`, { action: 'negotiate' });
+    case 'savedist': {
+      const v = k => Number(document.querySelector(`[data-dist="${k}"]`).value) || 0;
+      return run('/api/distribution', { owner: v('owner'), bonus: v('bonus'), reserve: v('reserve'), dev: v('dev') });
+    }
   }
 });
 document.addEventListener('submit', async e => {
@@ -145,7 +478,11 @@ document.addEventListener('submit', async e => {
   if (k === 'login' || k === 'register') {
     try { await api('/api/' + k, b); note = null; await load(); } catch (err) { note = { ok: false, t: err.message }; render(); }
   } else if (k === 'company') run('/api/company', b);
+  else if (k === 'price') run(`/api/company/${f.dataset.id}/price`, { price: Number(b.price) });
+  else if (k === 'ads') run(`/api/company/${f.dataset.id}/ads`, { spend: Number(b.spend) });
   else if (k === 'pitch') run('/api/shark/pitch', { ...b, company_id: Number(b.company_id), ask: Number(b.ask), equity: Number(b.equity) });
+  else if (k === 'answers') run('/api/shark/answer', { session_id: Number(f.dataset.id),
+    answers: S.shark.session.questions.map((_, i) => Number(b['q' + i])) });
   else if (k === 'pw') { try { await api('/api/password', b); note = { ok: true, t: 'اتغيرت كلمة المرور' }; } catch (err) { note = { ok: false, t: err.message }; } render(); }
 });
 load();

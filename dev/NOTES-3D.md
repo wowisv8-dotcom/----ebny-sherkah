@@ -1,0 +1,42 @@
+# 3D city: state of play (written 2026-12-13 ~09:30 EET)
+
+Read this before touching `public/3d.js`. It is the handover for the next run.
+
+## What is live right now
+- Live URL: https://br-mute-heart-bddy68r8-ebny.compute-c-8.us-east-2.aws.neon.tech/ (Neon function `ebny`, project `dark-forest-57630632`, branch `production`).
+- The city opens, and the six scanned pedestrians (person-01..06.glb) stand on the pavements.
+- The yellow taxi is parked at the kerb on both avenues, medium and high only.
+- Deployed build: taxi + crowd. The hero is switched OFF in the code.
+
+## The hero: DONE and live (deployed 09:42:18)
+`buildHero` now splits the body's own triangles into material groups (skin, jacket, tee neck band, jeans, shoes, hair) and renders them as ONE surface with a material array and `addGroup`. Nothing is duplicated, so nothing can z-fight. The silhouette comes from pieces in clear air: collar ring, wrist cuffs, shoe soles, gold buckle, zip and chest tag. Skin stays on the skin material at face, neck and hands.
+Region cuts are calibrated from the mesh: hands hang at y 0.72-0.90 outside |x| 0.20, sleeves are |x| > 0.215, the neck band is |x| < 0.075 above y 1.42, hair is y > 1.735 with an upward or rearward normal.
+The garment detail is also material groups on the same surface, never drawn-on geometry: hem band at the hip, yoke across the shoulders, centre seam down the back, outer arm seams, and the gold zip on the front. They come out slightly dashed where the triangles are small, which reads as stitching at gameplay distance.
+Palette (main's direction, after the first pass looked like a wetsuit): jacket 0x343a44, trim/seams 0x687385, jeans 0x1f2530, shoes 0x141519, soles 0xdcd8ce, dark shirt at the throat 0x3a3f47. Nothing white on the torso.
+What NOT to do: pushing a duplicated copy of the triangles along the scan's normals. On a concave body the shell folds through itself, so no offset is large enough everywhere, and bigger offsets make it worse. `polygonOffset` does not save it either. That was the earlier speckled render.
+
+## Hard-won platform facts
+- GLTFLoader and BufferGeometryUtils are vendored under `public/vendor/` and `public/utils/`. Their `three` imports were rewritten to RELATIVE paths (`./three.module.min.js`, `../vendor/three.module.min.js`). Never reintroduce a bare specifier: the page's CSP blocks inline scripts, so the import map never runs.
+- `helmet` in `server.js` now allows `blob:` in img-src, connect-src and media-src. GLTFLoader delivers embedded textures as blob: URLs; without this the models fail to load. Nothing else was widened.
+- The scans ship WITHOUT vertex normals. `bakeGLB` computes them; without that every surface renders unlit.
+- The scan geometry is dense and indexed; hands hang at y 0.72-0.88 outside |x| 0.20, neck starts about y 1.56. Region cuts are calibrated to that.
+- glTF forward is -Z for all of these assets. The game's player group expects -Z too, so the hero needs no extra rotation; the crowd gets +PI.
+
+## How to verify 3D work without the live URL
+My HTTP egress to the Neon host returns 400 `"query is not supported"` (main's egress is fine). The browser is not affected, so verify locally:
+1. `node scripts/build-function.mjs`
+2. Run the built app on loopback: `node -e "const a=require('./server.js'); const app=a.listen?a:a.app; app.listen(8099,'127.0.0.1')"` inside `dist/fn` with `.env.local` exported.
+3. Drive `/usr/bin/google-chrome --headless=new --no-proxy-server --remote-debugging-port=9222 --use-angle=swiftshader` over CDP (Node 22 has a global WebSocket): register or log in via `fetch('/api/register')` and `fetch('/api/login')`, POST `{'mode':'3d'}` to `/api/mode` (the المدينة tab only appears in 3d mode), reload, click the المدينة button, wait ~15s, read `window.EBNY3D.current()`, then `Page.captureScreenshot`.
+4. Run the local server with `NODE_ENV=development`. `.env.local` carries `NODE_ENV=production` after a deploy pulls env, and in production the session cookie is `secure`, so it is never sent back over plain http and every `/api/state` answers 401.
+5. Crop the player with ffmpeg to judge close-up detail: `ffmpeg -i shot.png -vf "crop=130:170:580:190,scale=520:680" crop.png`.
+A working script of this shape was used repeatedly today; rebuild it if it is gone (it lived at /tmp/shoot2.mjs).
+
+## Accounts
+- Real accounts, never touch: HASSAN id 5 `wowisv8@gmail.com`, احمد id 6 `wyantana28@gmail.com`.
+- `verify1@example.com` (id 23) is main's own verification account. Do NOT delete it, and do not run `node dev/dbtest.mjs cleanup` while it exists: that command deletes every `p%@example.com` row and would take others with it.
+- My throwaway test account was deleted. To make a new one for verification: `bash dev/mkuser.sh`, then `node dev/mkassets.mjs <email> car car villa palace`.
+
+## Still open
+- Pedestrians can share a spot with a tree, lamp or bench. Add a keep-out radius in `crowdSpots()`.
+- People are static on purpose: the pack has no skeleton, so there is no walk cycle.
+- Nothing has ever been pushed to Hassan's GitHub repo.

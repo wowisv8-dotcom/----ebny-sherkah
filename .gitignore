@@ -1,0 +1,13 @@
+# credentials, env and local linkage
+.neon
+.env
+.env.local
+.env.verify
+
+# generated dependencies and build output
+node_modules/
+dist/
+
+# production data dumps, if any are ever produced
+*.dump
+*.sql.gz

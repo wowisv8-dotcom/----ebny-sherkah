@@ -1,3 +1,7 @@
+-- EBNY SHERKAH schema. Runs on every boot against the live database, so every
+-- statement here must be idempotent and additive: create-if-not-exists, add
+-- column-if-not-exists, guarded constraints. Never drop, rename or narrow.
+
 create table if not exists users(
   id serial primary key,
   username text unique not null,
@@ -68,3 +72,186 @@ create table if not exists economy(
 );
 insert into economy(id) values(1) on conflict do nothing;
 create index if not exists ledger_user on ledger(user_id,id desc);
+
+-- ---------------------------------------------------------------------------
+-- Phase 1: real-time economy, difficulty, split XP/trust, profit distribution
+-- ---------------------------------------------------------------------------
+
+-- Difficulty the player picked. Existing accounts default to normal.
+alter table users add column if not exists difficulty text not null default 'normal';
+alter table users add column if not exists difficulty_changed_at timestamptz;
+alter table users add column if not exists difficulty_easier_at timestamptz;
+
+-- Fractional XP that has not yet reached a whole point, so short real-time
+-- ticks accumulate instead of being rounded away.
+alter table users add column if not exists xp_carry numeric(18,4) not null default 0;
+
+-- Profit distribution, four shares that must always add up to 100.
+alter table users add column if not exists dist_owner int not null default 70;
+alter table users add column if not exists dist_bonus int not null default 10;
+alter table users add column if not exists dist_reserve int not null default 10;
+alter table users add column if not exists dist_dev int not null default 10;
+
+-- Highest accrual summary the player has already been shown.
+alter table users add column if not exists summary_ack bigint not null default 0;
+
+-- Per-company reserves (absorb losses) and lifetime investor payouts.
+alter table companies add column if not exists reserve numeric(18,2) not null default 0;
+alter table companies add column if not exists investor_paid numeric(18,2) not null default 0;
+
+-- One row per real-time accrual. This is the audit trail behind the
+-- "since your last visit" summary and makes double counting visible.
+create table if not exists accruals(
+  id bigserial primary key,
+  user_id int not null references users(id) on delete cascade,
+  from_ts timestamptz not null,
+  to_ts timestamptz not null,
+  seconds int not null,
+  hours numeric(12,4) not null,
+  capped boolean not null default false,
+  revenue numeric(18,2) not null default 0,
+  costs numeric(18,2) not null default 0,
+  interest numeric(18,2) not null default 0,
+  net numeric(18,2) not null default 0,
+  investor_paid numeric(18,2) not null default 0,
+  owner_paid numeric(18,2) not null default 0,
+  bonus_paid numeric(18,2) not null default 0,
+  reserve_added numeric(18,2) not null default 0,
+  dev_added numeric(18,2) not null default 0,
+  xp_gain int not null default 0,
+  trust_delta numeric(6,2) not null default 0,
+  created_at timestamptz not null default now()
+);
+create index if not exists accruals_user on accruals(user_id,id desc);
+
+do $$
+begin
+  if not exists (select 1 from pg_constraint where conname = 'users_difficulty_chk') then
+    alter table users add constraint users_difficulty_chk
+      check (difficulty in ('easy','normal','hard')) not valid;
+  end if;
+  if not exists (select 1 from pg_constraint where conname = 'users_dist_chk') then
+    alter table users add constraint users_dist_chk
+      check (dist_owner >= 0 and dist_bonus >= 0 and dist_reserve >= 0 and dist_dev >= 0
+             and dist_owner + dist_bonus + dist_reserve + dist_dev = 100) not valid;
+  end if;
+end $$;
+
+-- ---------------------------------------------------------------------------
+-- Phase 2: company management (staff, branches, factories, pricing, ads),
+-- news centre, achievements. All additive and safe to run on every boot.
+-- ---------------------------------------------------------------------------
+
+alter table companies add column if not exists price_index numeric(5,3) not null default 1;
+alter table companies add column if not exists ad_spend numeric(18,2) not null default 0;
+alter table companies add column if not exists peak_profit numeric(18,2) not null default 0;
+alter table companies add column if not exists loss_streak int not null default 0;
+
+create table if not exists staff(
+  id bigserial primary key,
+  company_id int not null references companies(id) on delete cascade,
+  user_id int not null references users(id) on delete cascade,
+  role text not null,
+  salary numeric(18,2) not null,
+  hired_at timestamptz not null default now()
+);
+create index if not exists staff_company on staff(company_id);
+create index if not exists staff_user on staff(user_id);
+
+create table if not exists sites(
+  id bigserial primary key,
+  company_id int not null references companies(id) on delete cascade,
+  user_id int not null references users(id) on delete cascade,
+  kind text not null check (kind in ('branch','factory')),
+  name text not null,
+  opened_at timestamptz not null default now()
+);
+create index if not exists sites_company on sites(company_id);
+
+create table if not exists news(
+  id bigserial primary key,
+  user_id int not null references users(id) on delete cascade,
+  kind text not null,
+  tone text not null default 'info',
+  title text not null,
+  body text not null,
+  read_at timestamptz,
+  created_at timestamptz not null default now()
+);
+create index if not exists news_user on news(user_id, id desc);
+
+create table if not exists achievements(
+  user_id int not null references users(id) on delete cascade,
+  code text not null,
+  xp_awarded int not null default 0,
+  unlocked_at timestamptz not null default now(),
+  primary key(user_id, code)
+);
+
+-- Legacy companies stored only a headcount. Give each of those workers a row
+-- once; afterwards the guard is false because staff rows exist.
+insert into staff(company_id, user_id, role, salary)
+select c.id, c.user_id, 'worker', 300
+from companies c, generate_series(1, c.employees) g
+where c.employees > 0
+  and not exists (select 1 from staff s where s.company_id = c.id);
+
+-- ---------------------------------------------------------------------------
+-- Phase 3: market opportunities (proposals and contracts) and the shark tank
+-- rework. Additive only.
+-- ---------------------------------------------------------------------------
+
+alter table companies add column if not exists expertise_until timestamptz;
+alter table companies add column if not exists expertise_boost numeric(6,3) not null default 1;
+alter table companies add column if not exists expansion_boost numeric(6,3) not null default 1;
+alter table companies add column if not exists cogs_bonus numeric(6,4) not null default 0;
+
+alter table shark_sessions add column if not exists stage text not null default 'offers';
+alter table shark_sessions add column if not exists questions jsonb;
+alter table shark_sessions add column if not exists answers jsonb;
+alter table shark_sessions add column if not exists ask_type text;
+alter table shark_sessions add column if not exists quality numeric(6,3);
+
+create table if not exists proposals(
+  id bigserial primary key,
+  user_id int not null references users(id) on delete cascade,
+  company_id int,
+  kind text not null,
+  from_name text not null,
+  title text not null,
+  body text not null,
+  terms jsonb not null,
+  status text not null default 'open',
+  negotiated boolean not null default false,
+  expires_at timestamptz not null,
+  decided_at timestamptz,
+  created_at timestamptz not null default now()
+);
+create index if not exists proposals_user on proposals(user_id, status, id desc);
+
+create table if not exists contracts(
+  id bigserial primary key,
+  user_id int not null references users(id) on delete cascade,
+  company_id int,
+  proposal_id bigint,
+  kind text not null,
+  from_name text not null,
+  terms jsonb not null,
+  status text not null default 'active',
+  started_at timestamptz not null default now(),
+  ends_at timestamptz not null,
+  paid numeric(18,2) not null default 0,
+  breaches int not null default 0,
+  finished_at timestamptz
+);
+create index if not exists contracts_user on contracts(user_id, status);
+
+-- Phase 4 (3D slice): the player's preferred view. Purely a view setting; the
+-- economy, companies and everything authoritative stay in the same tables.
+alter table users add column if not exists mode text not null default '2d';
+do $$
+begin
+  if not exists (select 1 from pg_constraint where conname = 'users_mode_chk') then
+    alter table users add constraint users_mode_chk check (mode in ('2d','3d')) not valid;
+  end if;
+end $$;
