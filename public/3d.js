@@ -2105,11 +2105,17 @@ export const timesOfDay = Object.keys(ART).filter(k => k === 'day' || k === 'nig
 if (typeof window !== 'undefined') {
   setTimeout(loadLife, 0);
   window.EBNY3D = { start, stop, enter, exit, enterGarage, carToggle, setQuality, setTimeOfDay, joystick, current, qualities, timesOfDay,
-    traffic: () => movers.map(m => ({ x: +m.mesh.position.x.toFixed(1), z: +m.mesh.position.z.toFixed(1), v: +m.speed.toFixed(1), parts: m.mesh.children.length })),
+    traffic: () => movers.map(m => ({ x: +m.mesh.position.x.toFixed(1), z: +m.mesh.position.z.toFixed(1), v: +m.speed.toFixed(1), parts: m.mesh.children.length })) };
+  // Capture tooling: a fixed camera, a teleport and a company list are cheats and
+  // a way to look inside other people's rooms, so they are not part of the public
+  // API. They are attached only when the server says this session is an admin, and
+  // that check is re-made on every page load. An ordinary player has no such
+  // functions on window.EBNY3D at all, so there is nothing to call.
+  const DEBUG_API = {
     peek: (x, y, z, ty) => { camPeek = x == null ? null : [x, y, z, ty]; },
+    freeze: (p, t) => { camFreeze = p == null ? null : [p[0], p[1], p[2], t[0], t[1], t[2]]; },
     tp: (x, z) => { if (player) { player.position.x = x; player.position.z = z; } },
     companies: () => owned.map(o => ({ id: o.id, name: o.name, x: +o.x.toFixed(1), z: +o.z.toFixed(1), h: o.h })),
-    freeze: (p, t) => { camFreeze = p == null ? null : [p[0], p[1], p[2], t[0], t[1], t[2]]; },
     pos: () => (player ? { x: +player.position.x.toFixed(2), z: +player.position.z.toFixed(2),
       ry: +player.rotation.y.toFixed(3), yaw: +yaw.toFixed(3),
       heroFront: LIFE.hero ? LIFE.hero.front : null,
@@ -2117,14 +2123,11 @@ if (typeof window !== 'undefined') {
     hero: () => ({ phase: HERO_U ? +HERO_U.uPhase.value.toFixed(2) : null, amp: HERO_U ? +HERO_U.uAmp.value.toFixed(2) : null,
       y: player && player.userData.hero ? +player.userData.hero.position.y.toFixed(3) : null }),
     pose: (ph, amp) => { poseLock = ph == null ? null : [ph, amp]; },
-    parts: () => (player && player.userData.hero ? player.userData.hero.children.map((c, i) => {
-      if (c.geometry && !c.geometry.boundingBox) c.geometry.computeBoundingBox();
-      const b = c.geometry && c.geometry.boundingBox;
-      return { i, mat: c.material && c.material.color ? '#' + c.material.color.getHexString() : String(c.material && c.material.type),
-        walk: !!(c.material && c.material.userData && c.material.userData.walkU),
-        bb: b ? [b.min.toArray().map(v => +v.toFixed(2)), b.max.toArray().map(v => +v.toFixed(2))] : null };
-    }) : []),
-    crowd: () => crowdWalkers.map(w => ({ x: +(w.axis === 'x' ? w.base + w.t : w.perp).toFixed(2), z: +(w.axis === 'x' ? w.perp : w.base + w.t).toFixed(2), axis: w.axis, dir: w.dir })) };
+    crowd: () => crowdWalkers.map(w => ({ x: +(w.axis === 'x' ? w.base + w.t : w.perp).toFixed(2), z: +(w.axis === 'x' ? w.perp : w.base + w.t).toFixed(2), axis: w.axis, dir: w.dir }))
+  };
+  fetch('/api/admin/hooks', { credentials: 'same-origin' })
+    .then(r => { if (r.ok) Object.assign(window.EBNY3D, DEBUG_API); })
+    .catch(() => {});
   window.dispatchEvent(new Event('ebny3d-ready'));
 
   window.addEventListener('keydown', e => { keys[e.code] = true; });

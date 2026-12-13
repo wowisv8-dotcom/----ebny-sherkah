@@ -1165,6 +1165,10 @@ app.post('/api/shark/settings', auth, adminOnly, async (req, res, next) => {
 // is not visible to other players and not grantable by them. Acting as another
 // player is a cookie that only names a target: the right to use it is re-checked
 // from the database on every single request.
+// The only thing the client may ask about debug tooling: whether this session is
+// allowed to have it at all. It grants nothing else and reveals nothing.
+app.get('/api/admin/hooks', auth, adminOnly, (req, res) => res.json({ ok: true }));
+
 app.get('/api/admin/overview', auth, adminOnly, async (req, res, next) => {
   try {
     const users = (await pool.query(
