@@ -953,11 +953,14 @@ app.post('/api/shark/pitch', auth, act(async (c, u, b) => {
       JSON.stringify(questions.map(q => ({ q: q.q, opts: q.opts.map(o => o.t) }))), askType]);
   // the pitch also lands in the investor deal flow, tagged as a real member
   const openMember = (await c.query("select 1 from ventures where kind='member' and company_id=$1 and status='open'", [k.id])).rowCount;
-  if (!openMember) {
-    await c.query(`insert into ventures(kind,user_id,company_id,founder,name,sector,value,last_profit,ask_amount,equity_offered,profile,story,risk)
-      values('member',$1,$2,$3,$4,$5,$6,$7,$8,$9,'member',$10,0.3)`,
+  if (!openMember && await isRealPlayer(c, u.id)) {
+    const rival = Math.random() < 0.7 ? SHARKS[Math.floor(Math.random() * SHARKS.length)] : null;
+    const rivalEq = rival ? Math.max(1, Math.round(eq * (0.8 + Math.random() * 0.35) * 10) / 10) : null;
+    await c.query(`insert into ventures(kind,user_id,company_id,founder,name,sector,value,last_profit,ask_amount,equity_offered,profile,story,risk,rival_name,rival_equity)
+      values('member',$1,$2,$3,$4,$5,$6,$7,$8,$9,'member',$10,0.3,$11,$12)`,
       [u.id, k.id, u.display_name || u.username, k.name, k.sector, Number(k.value), Number(k.last_profit), ask, eq,
-        `صاحب شركة حقيقية بيدور على شريك: طالب ${Math.round(ask).toLocaleString('ar-EG')} مقابل ${eq}%.`]);
+        `صاحب شركة حقيقية بيدور على شريك: طالب ${Math.round(ask).toLocaleString('ar-EG')} مقابل ${eq}%.`,
+        rival ? rival.name : null, rivalEq]);
   }
   return `دخلت الأوضة. المستثمرين عندهم ${questions.length} أسئلة قبل ما يحطوا فلوس. جاوب بصراحة، الإجابات بتتحسب. (جلسة ${ins.rows[0].id})`;
 }));
@@ -1044,9 +1047,14 @@ async function ensureDealFlow(c) {
     const profit = Math.round(value * (spec.profit[0] + r() * (spec.profit[1] - spec.profit[0])) / 24);
     const equity = Math.round((8 + r() * 17) * 10) / 10;
     const ask = Math.round(value * (0.08 + r() * 0.22) / 1000) * 1000;
-    await c.query(`insert into ventures(kind,founder,name,sector,value,last_profit,ask_amount,equity_offered,profile,story,risk)
-      values('generated',$1,$2,$3,$4,$5,$6,$7,$8,$9,$10)`,
-      [pick(FOUNDER_NAMES), pick(VENTURE_NAMES), sector, value, profit, Math.max(5000, ask), equity, profile, spec.story, spec.risk]);
+    // the panel does not sit still: on most deals one of them is ready to take
+    // less equity for the same money, and beating that is the game
+    const rival = r() < 0.7 ? SHARKS[Math.floor(r() * SHARKS.length)] : null;
+    const rivalEq = rival ? Math.max(1, Math.round(equity * (0.8 + r() * 0.35) * 10) / 10) : null;
+    await c.query(`insert into ventures(kind,founder,name,sector,value,last_profit,ask_amount,equity_offered,profile,story,risk,rival_name,rival_equity)
+      values('generated',$1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12)`,
+      [pick(FOUNDER_NAMES), pick(VENTURE_NAMES), sector, value, profit, Math.max(5000, ask), equity, profile, spec.story, spec.risk,
+       rival ? rival.name : null, rivalEq]);
   }
 }
 
@@ -1057,6 +1065,16 @@ function sectorRate(sector, level) {
   return Math.max(0, (s.rev * (1 - s.cogs) - s.rent) * Math.max(1, level));
 }
 
+// A member deal only exists for a real player account: the QA and throwaway rows
+// in this database are not members, and a test row wearing a member badge is
+// worse than an empty shelf.
+const isRealPlayer = async (c, uid) => {
+  const r = (await c.query('select email from users where id=$1', [uid])).rows[0];
+  if (!r || !r.email) return false;
+  const e = String(r.email).toLowerCase();
+  return !e.endsWith('@example.com') && !e.startsWith('p5') && e !== 'verify1@example.com';
+};
+
 const sharkIdentity = async c => (await c.query('select * from shark_settings where id=1')).rows[0]
   || { display_name: 'Admin', sub_name: 'حسن', congrats: 'مبروك! واحد من مطوري اللعبة بقى شريك في مشروعك.' };
 
@@ -1064,9 +1082,10 @@ app.get('/api/shark/deals', auth, async (req, res, next) => {
   try {
     await ensureDealFlow(pool);
     const id = req.uid;
-    const ventures = (await pool.query(`select v.*, u.username as member
+    const ventures = (await pool.query(`select v.*, u.display_name as member
         from ventures v left join users u on u.id=v.user_id
-       where v.status='open' and v.closes_at > now() and (v.user_id is null or v.user_id <> $1)
+       where v.status='open' and v.closes_at > now()
+         and (v.user_id is null or (v.user_id <> $1 and u.email not ilike '%@example.com'))
        order by (v.kind='member') desc, v.id desc limit 12`, [id])).rows;
     const portfolio = (await pool.query(`select i.*, c.value as company_value, c.last_profit as company_profit,
         v.value as venture_value, v.last_profit as venture_profit, v.status as venture_status
@@ -1091,6 +1110,15 @@ app.post('/api/shark/invest', auth, act(async (c, u, b) => {
   // away: the founder is not a vending machine.
   const fair = Number(v.equity_offered) * (amount / Math.max(1, Number(v.ask_amount)));
   if (equity > fair * 1.35) throw E(409, `${v.founder} شاف العرض قليل ورجع في كلامه. جرّب مبلغ أكبر أو حصة أقل.`);
+  // a rival on the panel may be offering the founder better terms for the same
+  // money; if his ask is greedier than theirs, the founder takes theirs and he
+  // walks away with nothing
+  if (v.rival_name && v.rival_equity != null && equity > Number(v.rival_equity)) {
+    // outside the transaction on purpose: the deal really is gone to the rival,
+    // so the rollback must not put it back on the shelf
+    await pool.query("update ventures set status='lost_to_rival' where id=$1", [v.id]);
+    throw E(409, `${v.rival_name} سبقك. كان مستعد ياخد ${Number(v.rival_equity)}% بنفس المبلغ، وصاحب الشركة اختاره. العرض اللي بعده لازم يكون أحسن منهم، مش أحسن من الشركة بس.`);
+  }
   const settings = await sharkIdentity(c);
   await money(c, u, -amount, 'shark_invest', `${v.name} — ${equity}%`);
   await c.query("update ventures set status='funded' where id=$1", [v.id]);

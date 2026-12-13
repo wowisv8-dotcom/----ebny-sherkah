@@ -403,6 +403,7 @@ function investor() {
       <div class="mut">${esc(v.founder)} — ${esc(v.story || '')}</div>
       <div class="row"><span>قيمة</span><b>${fmt(v.value)}</b><span>ربح/ساعة</span><b class="${profit < 0 ? 'red' : 'gold'}">${fmt(profit)}</b></div>
       <div class="row"><span>طالب</span><b>${fmt(v.ask_amount)}</b><span>مقابل</span><b>${Number(v.equity_offered)}%</b></div>
+      ${v.rival_name ? `<div class="mut red">منافس: ${esc(v.rival_name)} مستعد ياخد ${Number(v.rival_equity)}% بنفس المبلغ. لو حصتك أعلى، هياخده.</div>` : ''}
       <div class="row"><span>المبلغ</span><input type="number" step="any" data-iv-amt="${v.id}" value="${Math.round(Number(v.ask_amount))}">
         <span>الحصة</span><input type="number" step="any" data-iv-eq="${v.id}" value="${Math.round(Number(v.equity_offered))}"></div>
       <button data-act="ivgo" data-id="${v.id}">استثمر</button>

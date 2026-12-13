@@ -321,3 +321,9 @@ alter table investments add column if not exists credit numeric(18,2) not null d
 -- What the company was worth when the deal was struck, so the stake's worth can
 -- follow the company's value instead of being compared to book value at purchase.
 alter table investments add column if not exists value_at_deal numeric(18,2) not null default 0;
+
+-- The panel competes for a deal: one of the four sharks may be willing to take
+-- less equity for the same money, and if his offer is worse than theirs the
+-- founder takes theirs instead.
+alter table ventures add column if not exists rival_name text;
+alter table ventures add column if not exists rival_equity numeric(5,2);
