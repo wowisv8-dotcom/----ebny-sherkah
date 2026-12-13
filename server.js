@@ -548,7 +548,7 @@ async function tick(c, uid) {
     xpGain, trustDelta: Math.round(trustDelta * 100) / 100, at: toTs } };
 }
 
-async function buildState(c, uid, summary) {
+async function buildState(c, uid, summary, ctx = {}) {
   const u = (await c.query('select * from users where id=$1', [uid])).rows[0];
   const companies = (await c.query('select * from companies where user_id=$1 order by id', [uid])).rows;
   const assets = (await c.query('select * from assets where user_id=$1 order by id', [uid])).rows;
@@ -626,6 +626,8 @@ async function buildState(c, uid, summary) {
     rates: { wage: WAGE, living: LIVING, tax: TAX, hire: HIRE_COST, upgradeMult: UPGRADE_MULT,
       loanRate: LOAN_RATE, maxOfflineHours: MAX_OFFLINE_HOURS, sharkCooldownHours: SHARK_COOLDOWN_MS / 3600000 },
     lastVisit,
+    admin: !!ctx.admin,
+    actingAs: ctx.actingAs || null,
     shark: { canEnter: !nextAt || nextAt <= new Date(), nextAt, session: sess },
     now: new Date()
   };
@@ -657,11 +659,26 @@ const setCookie = (res, u) => res.cookie('token', jwt.sign({ id: u.id, tv: u.tv 
 async function auth(req, res, next) {
   try {
     const p = jwt.verify(req.cookies.token || '', SECRET);
-    const r = await pool.query('select id,tv from users where id=$1', [p.id]);
-    if (!r.rows[0] || r.rows[0].tv !== p.tv) throw 0;
-    req.uid = p.id; next();
+    const r = await pool.query('select id,tv,is_admin from users where id=$1', [p.id]);
+    const row = r.rows[0];
+    if (!row || row.tv !== p.tv) throw 0;
+    // the token carries no privilege: admin is read from the row on every request,
+    // so revoking it in the database takes effect immediately
+    req.realUid = p.id;
+    req.admin = !!row.is_admin;
+    req.uid = p.id;
+    req.actingAs = null;
+    if (req.admin) {
+      const as = Number(req.cookies.as_user || 0);
+      if (as && as !== p.id) {
+        const t = (await pool.query('select id,username from users where id=$1', [as])).rows[0];
+        if (t) { req.uid = as; req.actingAs = { id: t.id, username: t.username }; }
+      }
+    }
+    next();
   } catch { res.status(401).json({ error: 'سجّل دخول الأول' }); }
 }
+const adminOnly = (req, res, next) => (req.admin ? next() : res.status(403).json({ error: 'مش مسموح' }));
 async function isComeback(c, uid, summary) {
   if (!summary || summary.net <= 0) return false;
   const prev = (await c.query('select net from accruals where user_id=$1 and id<$2 order by id desc limit 3', [uid, summary.id])).rows;
@@ -681,7 +698,7 @@ const act = fn => async (req, res, next) => {
       }
       const msg = await fn(c, u, req.body || {}, req);
       const unlocked = await checkAchievements(c, u, { comeback: await isComeback(c, u.id, summary) });
-      return { msg, state: await buildState(c, u.id, summary), unlocked };
+      return { msg, state: await buildState(c, u.id, summary, { actingAs: req.actingAs || null, admin: !!req.admin }), unlocked };
     });
     res.json(out);
   } catch (e) { next(e); }
@@ -915,6 +932,110 @@ app.post('/api/shark/accept', auth, act(async (c, u, b) => {
     `وقّعت مع ${o.name} قدام كل المستثمرين. ده مش فلوس بس: السوق شافك، والثقة زادت ${TRUST.shark_deal} نقطة.`, 'celebrate');
   return 'مبروك، الصفقة اتمت والمبلغ دخل رصيدك. المستثمر بقى ليه نصيب في أرباح الشركة.';
 }));
+
+// ---------- Admin ----------
+// A player is an admin when users.is_admin is true. Nothing here can set that
+// column, and nothing outside this block and the auth middleware reads it, so it
+// is not visible to other players and not grantable by them. Acting as another
+// player is a cookie that only names a target: the right to use it is re-checked
+// from the database on every single request.
+app.get('/api/admin/overview', auth, adminOnly, async (req, res, next) => {
+  try {
+    const users = (await pool.query(
+      `select u.id,u.username,u.email,u.display_name,u.cash,u.xp,u.trust,u.mode,u.is_admin,u.created_at,u.last_shark,
+              (select count(*)::int from companies c where c.user_id=u.id) as companies
+         from users u order by u.id`)).rows;
+    const companies = (await pool.query(
+      `select c.id,c.user_id,u.username,c.name,c.sector,c.level,c.employees,c.invested,c.value,c.last_profit,c.equity_sold
+         from companies c join users u on u.id=c.user_id order by c.id`)).rows;
+    const econ = (await pool.query('select inflation,crisis_name,crisis_factor,crisis_until from economy where id=1')).rows[0];
+    const totals = (await pool.query(
+      `select (select count(*)::int from ledger) as ledger_rows,
+              (select count(*)::int from shark_sessions) as shark_sessions,
+              (select count(*)::int from proposals) as proposals,
+              (select count(*)::int from contracts) as contracts,
+              (select count(*)::int from staff) as staff,
+              (select count(*)::int from assets) as assets`)).rows[0];
+    res.json({ users, companies, econ, totals, actingAs: req.actingAs, me: req.realUid });
+  } catch (e) { next(e); }
+});
+
+app.post('/api/admin/user/:id', auth, adminOnly, async (req, res, next) => {
+  try {
+    const id = Number(req.params.id), b = req.body || {};
+    const sets = [], vals = [];
+    const put = (col, v) => { vals.push(v); sets.push(`${col}=$${vals.length}`); };
+    if (b.cash !== undefined) { const v = num(b.cash, -1e12, 1e12); if (v === null) throw E(400, 'كاش غير صحيح'); put('cash', v); }
+    if (b.xp !== undefined) { const v = num(b.xp, 0, 1e12); if (v === null) throw E(400, 'خبرة غير صحيحة'); put('xp', Math.round(v)); }
+    if (b.trust !== undefined) { const v = num(b.trust, 0, 100); if (v === null) throw E(400, 'ثقة غير صحيحة'); put('trust', v); }
+    if (b.display_name !== undefined) {
+      const v = String(b.display_name || '').trim().slice(0, 40);
+      if (v.length < 2) throw E(400, 'اسم غير صحيح');
+      put('display_name', v);
+    }
+    if (!sets.length) throw E(400, 'مفيش حاجة تتعدل');
+    vals.push(id);
+    const r = await pool.query(`update users set ${sets.join(',')} where id=$${vals.length}
+      returning id,username,display_name,cash,xp,trust,is_admin`, vals);
+    if (!r.rows[0]) throw E(404, 'المستخدم مش موجود');
+    res.json({ ok: true, user: r.rows[0] });
+  } catch (e) { next(e); }
+});
+
+app.post('/api/admin/company/:id', auth, adminOnly, async (req, res, next) => {
+  try {
+    const id = Number(req.params.id), b = req.body || {};
+    const sets = [], vals = [];
+    const put = (col, v) => { vals.push(v); sets.push(`${col}=$${vals.length}`); };
+    if (b.name !== undefined) {
+      const v = String(b.name || '').trim().slice(0, 40);
+      if (v.length < 2) throw E(400, 'اسم الشركة غير صحيح');
+      put('name', v);
+    }
+    if (b.sector !== undefined) { if (!SECTORS[b.sector]) throw E(400, 'مجال غير صحيح'); put('sector', b.sector); }
+    if (b.level !== undefined) { const v = num(b.level, 1, 99); if (v === null) throw E(400, 'مستوى غير صحيح'); put('level', Math.round(v)); }
+    if (b.employees !== undefined) { const v = num(b.employees, 0, 1e6); if (v === null) throw E(400, 'موظفين غير صحيح'); put('employees', Math.round(v)); }
+    if (b.value !== undefined) { const v = num(b.value, 0, 1e15); if (v === null) throw E(400, 'قيمة غير صحيحة'); put('value', v); }
+    if (b.invested !== undefined) { const v = num(b.invested, 0, 1e15); if (v === null) throw E(400, 'استثمار غير صحيح'); put('invested', v); }
+    if (b.last_profit !== undefined) { const v = num(b.last_profit, -1e15, 1e15); if (v === null) throw E(400, 'ربح غير صحيح'); put('last_profit', v); }
+    if (b.equity_sold !== undefined) { const v = num(b.equity_sold, 0, 100); if (v === null) throw E(400, 'حصة غير صحيحة'); put('equity_sold', v); }
+    if (!sets.length) throw E(400, 'مفيش حاجة تتعدل');
+    vals.push(id);
+    const r = await pool.query(`update companies set ${sets.join(',')} where id=$${vals.length} returning *`, vals);
+    if (!r.rows[0]) throw E(404, 'الشركة مش موجودة');
+    res.json({ ok: true, company: r.rows[0] });
+  } catch (e) { next(e); }
+});
+
+app.post('/api/admin/economy', auth, adminOnly, async (req, res, next) => {
+  try {
+    const b = req.body || {}, sets = [], vals = [];
+    const put = (col, v) => { vals.push(v); sets.push(`${col}=$${vals.length}`); };
+    if (b.inflation !== undefined) { const v = num(b.inflation, 0.01, 100); if (v === null) throw E(400, 'تضخم غير صحيح'); put('inflation', v); }
+    if (b.crisis_name !== undefined) put('crisis_name', b.crisis_name === null ? null : String(b.crisis_name).slice(0, 60));
+    if (b.crisis_factor !== undefined) { const v = num(b.crisis_factor, 0.01, 100); if (v === null) throw E(400, 'معامل أزمة غير صحيح'); put('crisis_factor', v); }
+    if (b.crisis_until !== undefined) put('crisis_until', b.crisis_until ? new Date(b.crisis_until) : null);
+    if (!sets.length) throw E(400, 'مفيش حاجة تتعدل');
+    sets.push('updated_at=now()');
+    const r = await pool.query(`update economy set ${sets.join(',')} where id=1 returning inflation,crisis_name,crisis_factor,crisis_until`, vals);
+    res.json({ ok: true, econ: r.rows[0] });
+  } catch (e) { next(e); }
+});
+
+// Open any account as if it were his own. The cookie only names the target.
+app.post('/api/admin/act-as', auth, adminOnly, async (req, res, next) => {
+  try {
+    const id = Number((req.body || {}).user_id) || 0;
+    if (!id || id === req.realUid) {
+      res.clearCookie('as_user');
+      return res.json({ ok: true, actingAs: null });
+    }
+    const t = (await pool.query('select id,username from users where id=$1', [id])).rows[0];
+    if (!t) throw E(404, 'المستخدم مش موجود');
+    res.cookie('as_user', String(id), { httpOnly: true, sameSite: 'lax', secure: PROD, maxAge: 12 * 3600e3 });
+    res.json({ ok: true, actingAs: { id: t.id, username: t.username } });
+  } catch (e) { next(e); }
+});
 
 // ---------- Company management: staff, price, ads, branches, factories ----------
 app.post('/api/company/:id/staff', auth, act(async (c, u, b, req) => {

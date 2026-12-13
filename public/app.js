@@ -381,14 +381,52 @@ const BASE_TABS = [['home', 'الرئيسية', home], ['co', 'شركاتي', co
   ['mk', 'فرص', market], ['news', 'أخبار', news], ['sh', 'شارك تانك', shark], ['st', 'إعدادات', settings]];
 function tabs() {
   if (!S) return BASE_TABS;
-  return (S.user.mode || '2d') === '3d' ? [['city', 'المدينة', city]].concat(BASE_TABS) : BASE_TABS;
+  const T = (S.user.mode || '2d') === '3d' ? [['city', 'المدينة', city]].concat(BASE_TABS) : BASE_TABS;
+  return S.admin ? T.concat([['adm', 'الإدارة', adminPanel]]) : T;
+}
+
+// The admin screen only exists when the server says this account is an admin;
+// the flag comes from the user row, never from anything the page can set.
+let ADM = null;
+function adminPanel() {
+  if (!ADM) return `<h3 class="gold">الإدارة</h3><div class="mut">بيتحمّل…</div>
+    <button data-act="admload">تحميل تاني</button>`;
+  const num = (id, kind, f, v) => `<input type="number" step="any" data-adm-${kind}="${id}" data-f="${f}" value="${v === null || v === undefined ? '' : v}">`;
+  const users = ADM.users.map(x => `<div class="card">
+    <div class="row"><b>#${x.id} ${esc(x.username)}</b><span class="mut">${esc(x.email)}${x.is_admin ? ' • أدمن' : ''} • ${x.companies} شركة</span></div>
+    <div class="row"><span>كاش</span>${num(x.id, 'u', 'cash', x.cash)}</div>
+    <div class="row"><span>خبرة</span>${num(x.id, 'u', 'xp', x.xp)}</div>
+    <div class="row"><span>ثقة</span>${num(x.id, 'u', 'trust', x.trust)}</div>
+    <div class="row"><button data-act="admuser" data-id="${x.id}">حفظ</button>
+    <button class="sec" data-act="admas" data-id="${x.id}">ادخل كده</button></div>
+  </div>`).join('');
+  const cos = ADM.companies.map(k => `<div class="card">
+    <div class="row"><b>#${k.id} ${esc(k.name)}</b><span class="mut">${esc(k.username)} • ${esc(k.sector)}</span></div>
+    <div class="row"><span>مستوى</span>${num(k.id, 'c', 'level', k.level)}<span>موظفين</span>${num(k.id, 'c', 'employees', k.employees)}</div>
+    <div class="row"><span>قيمة</span>${num(k.id, 'c', 'value', k.value)}</div>
+    <div class="row"><span>ربح/ساعة</span>${num(k.id, 'c', 'last_profit', k.last_profit)}<span>حصة مبيعة</span>${num(k.id, 'c', 'equity_sold', k.equity_sold)}</div>
+    <div class="row"><button data-act="admco" data-id="${k.id}">حفظ</button>
+    <button class="sec" data-act="admas" data-id="${k.user_id}">افتح الشركة</button></div>
+  </div>`).join('');
+  const t = ADM.totals || {};
+  return `<div class="row"><h3 class="gold">الإدارة</h3><button class="sec" data-act="admload">تحديث</button></div>
+  <div class="mut">كل مستخدم وكل شركة وكل رقم. التعديل هنا مباشر على قاعدة البيانات. الأرقام: دفتر ${t.ledger_rows ?? '—'} قيد، ${t.shark_sessions ?? '—'} جلسة شارك تانك، ${t.staff ?? '—'} موظف.</div>
+  <div class="card"><h3>الاقتصاد</h3>
+    <div class="row"><span>تضخم</span><input type="number" step="any" data-adm-e data-f="inflation" value="${ADM.econ ? ADM.econ.inflation : ''}">
+    <span>معامل أزمة</span><input type="number" step="any" data-adm-e data-f="crisis_factor" value="${ADM.econ ? ADM.econ.crisis_factor : ''}"></div>
+    <div class="mut">${ADM.econ && ADM.econ.crisis_name ? esc(ADM.econ.crisis_name) : 'مفيش أزمة شغالة'}</div>
+    <button data-act="admecon">حفظ الاقتصاد</button></div>
+  <h3 class="gold">المستخدمين (${ADM.users.length})</h3>${users}
+  <h3 class="gold">الشركات (${ADM.companies.length})</h3>${cos || '<div class="mut">مفيش شركات</div>'}`;
 }
 function render() {
   if (!S) { app.innerHTML = authView(); document.querySelector('nav')?.remove(); return; }
   const T = tabs();
   if (!T.find(t => t[0] === tab)) tab = 'home';
   const view = T.find(t => t[0] === tab)[2];
-  app.innerHTML = (note ? `<div class="${note.ok ? 'toast' : 'alert'}">${esc(note.t)}</div>` : '') + view();
+  const asBar = S.actingAs ? `<div class="toast">انت بتتصرف كـ <b>${esc(S.actingAs.username)}</b> (#${S.actingAs.id})
+    <button class="sec" data-act="admas" data-id="0">رجوع لحسابي</button></div>` : '';
+  app.innerHTML = asBar + (note ? `<div class="${note.ok ? 'toast' : 'alert'}">${esc(note.t)}</div>` : '') + view();
   if (window.EBNY3D) window.EBNY3D.stop();
   if (tab === 'city') mount3d();
   let nav = document.querySelector('nav');
@@ -422,7 +460,11 @@ document.addEventListener('input', e => {
 
 document.addEventListener('click', async e => {
   const t = e.target.closest('[data-tab],[data-act]'); if (!t) return;
-  if (t.dataset.tab) { tab = t.dataset.tab; note = null; if (tab !== 'co') manageId = null; return render(); }
+  if (t.dataset.tab) {
+    tab = t.dataset.tab; note = null; if (tab !== 'co') manageId = null;
+    if (tab === 'adm') { try { ADM = await api('/api/admin/overview'); } catch (e) { ADM = null; note = { ok: false, t: e.message }; } }
+    return render();
+  }
   const d = t.dataset;
   switch (d.act) {
     case 'mode': mode = mode === 'login' ? 'register' : 'login'; note = null; return render();
@@ -440,6 +482,39 @@ document.addEventListener('click', async e => {
     case 'sellasset': return run(`/api/asset/${d.id}/sell`, {});
     case 'accept': return run('/api/shark/accept', { session_id: Number(d.sid), index: Number(d.idx) });
     case 'readall': return run('/api/news/read', { all: true });
+    case 'admload': try { ADM = await api('/api/admin/overview'); note = null; } catch (e) { note = { ok: false, t: e.message }; } return render();
+    case 'admuser': {
+      const g = f => { const el = document.querySelector(`[data-adm-u="${d.id}"][data-f="${f}"]`); return el ? Number(el.value) : undefined; };
+      try {
+        await api(`/api/admin/user/${d.id}`, { cash: g('cash'), xp: g('xp'), trust: g('trust') });
+        ADM = await api('/api/admin/overview'); note = { ok: true, t: 'اتحفظ' };
+      } catch (e) { note = { ok: false, t: e.message }; }
+      return render();
+    }
+    case 'admco': {
+      const g = f => { const el = document.querySelector(`[data-adm-c="${d.id}"][data-f="${f}"]`); return el ? Number(el.value) : undefined; };
+      try {
+        await api(`/api/admin/company/${d.id}`, { level: g('level'), employees: g('employees'), value: g('value'), last_profit: g('last_profit'), equity_sold: g('equity_sold') });
+        ADM = await api('/api/admin/overview'); note = { ok: true, t: 'اتحفظ' };
+      } catch (e) { note = { ok: false, t: e.message }; }
+      return render();
+    }
+    case 'admecon': {
+      const g = f => { const el = document.querySelector(`[data-adm-e][data-f="${f}"]`); return el ? Number(el.value) : undefined; };
+      try {
+        await api('/api/admin/economy', { inflation: g('inflation'), crisis_factor: g('crisis_factor') });
+        ADM = await api('/api/admin/overview'); note = { ok: true, t: 'اتحفظ' };
+      } catch (e) { note = { ok: false, t: e.message }; }
+      return render();
+    }
+    case 'admas': {
+      try {
+        const j = await api('/api/admin/act-as', { user_id: Number(d.id) });
+        await load(); tab = 'home';
+        note = { ok: true, t: j.actingAs ? `انت جوه حساب ${j.actingAs.username}` : 'رجعت لحسابك' };
+      } catch (e) { note = { ok: false, t: e.message }; }
+      return render();
+    }
     case 'setmode': { const m = d.mode; try { const j = await api('/api/mode', { mode: m }); S = j.state; note = j.msg ? { ok: true, t: j.msg } : null; tab = m === '3d' ? 'city' : 'home'; } catch (e) { note = { ok: false, t: e.message }; } return render(); }
     case 'enter3d': {
       const ok = window.EBNY3D && window.EBNY3D.enter(Number(d.id));

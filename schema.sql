@@ -16,6 +16,10 @@ create table if not exists users(
   last_shark timestamptz,
   created_at timestamptz not null default now()
 );
+-- Admin is one boolean on the user row and nothing else. There is no route that
+-- sets it: it is changed only in the database, so no player can grant it, ask
+-- for it, or see it on anyone else.
+alter table users add column if not exists is_admin boolean not null default false;
 create table if not exists companies(
   id serial primary key,
   user_id int not null references users(id) on delete cascade,
