@@ -108,3 +108,10 @@ geometry and texture are untouched.
 ## Test-account hygiene
 - Harness accounts are named `p5*` / `onb*` and get deleted after each run. `/tmp/cleanup.mjs` deletes every user except the keep list and their children in FK order, then prints an orphan check. Keep list: 5 (HASSAN) and 6 (احمد, a real signup, held pending a decision).
 - Do NOT sweep "rows with no user": shark venture pitches have `user_id NULL` by design and investments carry `shark_user_id` with `owner_user_id NULL` for generated founders. That is Hassan's portfolio.
+
+## Voice (20:17 deploy, commit 451ecf8)
+- 32 clips at public/audio/, mapped in `VOICE_CLIPS`; the name clips are `RIVAL_CLIPS` (Arabic name -> rival_N) and `SECTOR_CLIPS` (sector key -> sector_x).
+- `voiceScan()` runs at the end of every render and fires on conditions in state: greet_day (daily, night:false), co_founded (new company id), first_profit (per company, marker `profit.<id>`), level_up, million (company book >= 1e6, once), crisis (crisis_name changed), back_3d (3 days since `seen`), news-driven rival_passed / shark_deal / branch, sector_lead (rank 1, marker clears when he drops), shark session accepted/lost per session.
+- The news loop skips the first run (marker at 0) so an existing player does not get a burst on first load.
+- `VOICE.seq([...])` plays a spliced line and counts as one key; `can()` takes `requireFile:false` for those.
+- All gates live: no autoplay before the first tap, no fire while an input has focus or a shark session is open, mute in settings, cap 20, per-key windows.
