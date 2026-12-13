@@ -1114,10 +1114,11 @@ app.post('/api/shark/invest', auth, act(async (c, u, b) => {
   // money; if his ask is greedier than theirs, the founder takes theirs and he
   // walks away with nothing
   if (v.rival_name && v.rival_equity != null && equity > Number(v.rival_equity)) {
-    // outside the transaction on purpose: the deal really is gone to the rival,
-    // so the rollback must not put it back on the shelf
-    await pool.query("update ventures set status='lost_to_rival' where id=$1", [v.id]);
-    throw E(409, `${v.rival_name} سبقك. كان مستعد ياخد ${Number(v.rival_equity)}% بنفس المبلغ، وصاحب الشركة اختاره. العرض اللي بعده لازم يكون أحسن منهم، مش أحسن من الشركة بس.`);
+    // The deal really is gone, so it is written inside the same transaction and
+    // the route returns normally. It must NOT use a second connection: the row is
+    // already locked by this transaction and that deadlocks the request.
+    await c.query("update ventures set status='lost_to_rival' where id=$1", [v.id]);
+    return `${v.rival_name} سبقك. كان مستعد ياخد ${Number(v.rival_equity)}% بنفس المبلغ، وصاحب الشركة اختاره. العرض اللي بعده لازم يكون أحسن منهم، مش أحسن من الشركة بس.`;
   }
   const settings = await sharkIdentity(c);
   await money(c, u, -amount, 'shark_invest', `${v.name} — ${equity}%`);
