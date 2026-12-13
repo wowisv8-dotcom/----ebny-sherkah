@@ -327,3 +327,36 @@ alter table investments add column if not exists value_at_deal numeric(18,2) not
 -- founder takes theirs instead.
 alter table ventures add column if not exists rival_name text;
 alter table ventures add column if not exists rival_equity numeric(5,2);
+
+-- ---------------------------------------------------------------------------
+-- The living market: two named rivals per sector who grow on the world clock, so
+-- a company's revenue is its share of a market rather than a number that only
+-- ever goes up. Nothing here ever touches the player's own assets.
+-- ---------------------------------------------------------------------------
+create table if not exists rivals(
+  id serial primary key,
+  sector text not null,
+  name text not null,
+  level int not null default 1,
+  value numeric(18,2) not null default 80000,
+  profit numeric(18,2) not null default 500,
+  branches int not null default 0,
+  updated_at timestamptz not null default now(),
+  unique(sector, name)
+);
+insert into rivals(sector,name,level,value,profit,branches) values
+  ('food','حلويات عبد المعبود',2,190000,900,1),
+  ('food','مطاعم الشبراوي',1,95000,520,0),
+  ('retail','سوبر ماركت الخير',2,165000,780,1),
+  ('retail','بقالة النور',1,88000,430,0),
+  ('clothes','بيت الأزياء',2,205000,940,1),
+  ('clothes','أقمشة القاضي',1,102000,470,0),
+  ('transport','مواصلات النيل',2,240000,1100,1),
+  ('transport','شحن سريع',1,120000,560,0),
+  ('tech','سوفت وير مصر',2,265000,1250,1),
+  ('tech','أبلكيوم',1,130000,610,0),
+  ('industry','مصنع العلب',2,320000,1500,1),
+  ('industry','حديد الدلتا',1,175000,720,0)
+on conflict (sector,name) do nothing;
+alter table users add column if not exists market_prev jsonb;
+alter table users add column if not exists market_seen jsonb;

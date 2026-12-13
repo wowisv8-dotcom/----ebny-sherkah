@@ -372,19 +372,81 @@ function settings() {
   <button data-act="setmode" data-mode="${on ? '2d' : '3d'}">${on ? 'رجّعني للإدارة' : 'فعّل وضع المدينة'}</button></div></div>
   ${distributionCard()}
   ${ledger()}
+  <div class="card"><h3>الصوت</h3>
+    <div class="mut">صوت اللعبة بيتكلم بالمصري. بيتشغّل بعد أول لمسة منك، ومش بيتكرر أكتر من ٢٠ مرة، ومش بيشتغل وإنت في صفقة.</div>
+    <button class="sec" data-act="voicetoggle">${VOICE.muted ? 'شغّل الصوت' : 'اكتم الصوت'}</button></div>
   <div class="card"><h3>تغيير كلمة المرور</h3><form data-form="pw">
   <input name="old" type="password" placeholder="القديمة" required><input name="next" type="password" placeholder="الجديدة" minlength="8" required><button>تغيير</button></form></div>
   <button class="danger" data-act="logout">تسجيل الخروج</button>`;
 }
 
 const BASE_TABS = [['home', 'الرئيسية', home], ['co', 'شركاتي', companies], ['as', 'عقارات', assets],
-  ['mk', 'فرص', market], ['news', 'أخبار', news], ['sh', 'شارك تانك', shark], ['iv', 'كمستثمر', investor],
+  ['mk', 'فرص', market], ['souq', 'السوق', marketBoard], ['news', 'أخبار', news], ['sh', 'شارك تانك', shark], ['iv', 'كمستثمر', investor],
   ['st', 'إعدادات', settings]];
 function tabs() {
   if (!S) return BASE_TABS;
   const T = (S.user.mode || '2d') === '3d' ? [['city', 'المدينة', city]].concat(BASE_TABS) : BASE_TABS;
   return S.admin ? T.concat([['adm', 'الإدارة', adminPanel]]) : T;
 }
+
+// The market: his share against named rivals in every sector he is in. The one
+// line at the top of each card is the point, so a smaller income is legible
+// without arithmetic.
+function marketBoard() {
+  const m = S.market || [];
+  if (!m.length) return `<h3 class="gold">السوق</h3>
+    <div class="mut">لسه مفيش شركة ليك، فمفيش سوق تحسب فيه. أول ما تفتح شركة هتلاقي منافسين بأسماء وكل واحد بياخد نصيب.</div>`;
+  return `<h3 class="gold">السوق</h3>
+  <div class="mut">كل مجال فيه منافسين بيكبروا لوحدهم. نصيبك من السوق هو اللي بيحدد إيرادك: كل ما حد يكبر، إنت بتاخد أقل على نفس الشغل.</div>
+  ${m.map(b => `<div class="card">
+    <div class="row"><b>${esc(b.name)}</b><span class="mut">${b.rank ? 'مركزك ' + b.rank + ' من ' + b.of : ''}</span></div>
+    <div class="${b.rank === 1 ? 'gold' : 'mut'}">${esc(b.summary || '')}</div>
+    ${b.rows.map(r => `<div class="row"><span class="${r.you ? 'gold' : ''}">${r.you ? '★ ' : ''}${esc(r.name)}${r.grew ? ` <span class="mut">+${r.grew}%</span>` : ''}</span><b class="${r.you ? 'gold' : ''}">${r.share}%</b></div>`).join('')}
+  </div>`).join('')}`;
+}
+
+// Voice: the gates exist now, the recordings come later. Nothing plays before his
+// first tap of the session, nothing plays during a pitch or while he is typing, a
+// line stops for good after twenty hearings, and the windows are enforced here
+// rather than by whoever fires the line.
+const VOICE = {
+  files: {},
+  muted: localStorage.getItem('ebny.voice.muted') === '1',
+  last: JSON.parse(localStorage.getItem('ebny.voice.last') || '{}'),
+  heard: JSON.parse(localStorage.getItem('ebny.voice.heard') || '{}'),
+  woke: false,
+  windows: { daily: 24 * 3600e3, hourly: 3600e3, tenMin: 600e3, once: Infinity },
+  cap: 20,
+  save() {
+    localStorage.setItem('ebny.voice.muted', this.muted ? '1' : '0');
+    localStorage.setItem('ebny.voice.last', JSON.stringify(this.last));
+    localStorage.setItem('ebny.voice.heard', JSON.stringify(this.heard));
+  },
+  can(opts) {
+    if (this.muted) return false;
+    if (!this.woke) return false;
+    if (!this.files[opts.key]) return false;
+    if ((this.heard[opts.key] || 0) >= this.cap) return false;
+    if (S && S.shark && S.shark.session && S.shark.session.status === 'open') return false;
+    const el = document.activeElement;
+    if (el && (el.tagName === 'INPUT' || el.tagName === 'TEXTAREA')) return false;
+    if (opts.night === false) { const h = new Date().getHours(); if (h >= 23 || h < 5) return false; }
+    const gap = this.windows[opts.every || 'always'];
+    if (gap !== undefined && gap !== Infinity && Date.now() - (this.last[opts.key] || 0) < gap) return false;
+    if (opts.every === 'once' && this.last[opts.key]) return false;
+    return true;
+  },
+  say(opts) {
+    if (!this.can(opts)) return false;
+    const a = new Audio(this.files[opts.key]);
+    a.play().catch(() => {});
+    this.last[opts.key] = Date.now();
+    this.heard[opts.key] = (this.heard[opts.key] || 0) + 1;
+    this.save();
+    return true;
+  }
+};
+document.addEventListener('pointerdown', () => { VOICE.woke = true; }, { once: true });
 
 // The investor side: his own money into other people's companies, and the
 // portfolio that shows what each stake has actually paid him.
@@ -503,6 +565,7 @@ document.addEventListener('click', async e => {
     tab = t.dataset.tab; note = null; if (tab !== 'co') manageId = null;
     if (tab === 'adm') { try { ADM = await api('/api/admin/overview'); } catch (e) { ADM = null; note = { ok: false, t: e.message }; } }
     if (tab === 'iv') { try { SD = await api('/api/shark/deals'); } catch (e) { SD = null; note = { ok: false, t: e.message }; } }
+    if (tab === 'souq') { try { await api('/api/market/seen', {}); } catch (e) {} }
     return render();
   }
   const d = t.dataset;
@@ -522,6 +585,7 @@ document.addEventListener('click', async e => {
     case 'sellasset': return run(`/api/asset/${d.id}/sell`, {});
     case 'accept': return run('/api/shark/accept', { session_id: Number(d.sid), index: Number(d.idx) });
     case 'readall': return run('/api/news/read', { all: true });
+    case 'voicetoggle': VOICE.muted = !VOICE.muted; VOICE.save(); note = { ok: true, t: VOICE.muted ? 'الصوت مقفول' : 'الصوت شغال' }; return render();
     case 'ivload': try { SD = await api('/api/shark/deals'); note = null; } catch (e) { note = { ok: false, t: e.message }; } return render();
     case 'ivgo': {
       const amt = Number((document.querySelector(`[data-iv-amt="${d.id}"]`) || {}).value);

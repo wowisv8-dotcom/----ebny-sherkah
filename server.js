@@ -331,6 +331,37 @@ async function checkAchievements(c, u, extra = {}) {
 // Time comes only from the server clock; the client never sends a timestamp.
 // The user row is locked by the caller's transaction, so the same window can
 // never be credited twice, and last_tick only ever moves forward.
+// The world moves whether or not the player does. Rivals grow on real elapsed
+// time, capped at twelve hours per tick, so a week away does not hand them the
+// world and an hour away does not hand them nothing. Nothing here decays, and no
+// rival can ever take a company away from him.
+const RIVAL_GROWTH = 0.006;      // per hour, compounding on value
+async function advanceRivals(c) {
+  const rows = (await c.query('select id,value,profit,level,updated_at from rivals')).rows;
+  const now = Date.now();
+  for (const r of rows) {
+    const h = Math.min(12, Math.max(0, (now - new Date(r.updated_at).getTime()) / 3600000));
+    if (h < 0.05) continue;
+    const value = Number(r.value) * Math.pow(1 + RIVAL_GROWTH, h);
+    const profit = Number(r.profit) * (1 + 0.35 * RIVAL_GROWTH * h);
+    let level = Number(r.level);
+    if (value > 120000 * level * level && level < 8) level += 1;
+    await c.query('update rivals set value=$1,profit=$2,level=$3,updated_at=now() where id=$4',
+      [round2(value), round2(profit), level, r.id]);
+  }
+}
+
+// How strong a company is in its market: level, people and sites, not cash.
+function companyPower(k, staffCount, branches, factories) {
+  return Math.pow(Math.max(1, Number(k.level)), 1.15) * (1 + 0.03 * staffCount + 0.12 * branches + 0.06 * factories);
+}
+function rivalPowerOf(r) {
+  return Math.pow(Number(r.value) / 60000, 0.5) * Math.pow(Math.max(1, Number(r.level)), 0.3) * (1 + 0.1 * Number(r.branches || 0));
+}
+// A market share turns into a revenue multiplier: 0.55 at the bottom of a
+// sector, 1.0 at parity, 1.35 for a company that dominates it.
+const shareMultiplier = share => 0.55 + 0.8 * share;
+
 async function tick(c, uid) {
   const u = (await c.query('select * from users where id=$1 for update', [uid])).rows[0];
   if (!u) throw E(401, 'الحساب مش موجود');
@@ -350,6 +381,15 @@ async function tick(c, uid) {
   const demand = avgMood(u.id, lastMs, lastMs + useMs);
   const companies = (await c.query('select * from companies where user_id=$1 order by id', [uid])).rows;
   const assets = (await c.query('select * from assets where user_id=$1', [uid])).rows;
+  await advanceRivals(c);
+  const rivalRowsNow = (await c.query('select sector,name,level,value,branches from rivals')).rows;
+  const rivalPower = {}, rivalBest = {};
+  for (const r of rivalRowsNow) {
+    const p = rivalPowerOf(r);
+    rivalPower[r.sector] = (rivalPower[r.sector] || 0) + p;
+    if (!rivalBest[r.sector] || p > rivalBest[r.sector].power) rivalBest[r.sector] = { name: r.name, power: p };
+  }
+  const myBest = {};
 
   const cashBefore = Number(u.cash);
   let cash = cashBefore;
@@ -405,7 +445,13 @@ async function tick(c, uid) {
     const dealBoost = Number(k.expansion_boost || 1) * (contractBoost[k.id] || 1) * expertise;
     let baseRev = s.rev * k.level;
     for (const role of ROLE_KEYS) baseRev += n(role) * s.rev * ROLES[role].flat;
-    const units = baseRev * volume * demand * crisis * bonusBoost * branchBoost * salesBoost * managerBoost * adBoost * dealBoost * hours;
+    const staffCount = ROLE_KEYS.reduce((a, role) => a + n(role), 0);
+    const myPower = companyPower(k, staffCount, nBranch, nFactory);
+    if (!myBest[k.sector] || myPower > myBest[k.sector]) myBest[k.sector] = myPower;
+    const rp = rivalPower[k.sector] || 0;
+    const share = rp > 0 ? myPower / (myPower + rp) : 1;
+    const marketMult = shareMultiplier(share);
+    const units = baseRev * volume * demand * crisis * bonusBoost * branchBoost * salesBoost * managerBoost * adBoost * dealBoost * marketMult * hours;
     const rev = units * price;
     const cogsRate = Math.max(0.10, s.cogs - 0.025 * n('engineer') - Number(k.cogs_bonus || 0) + (contractCogs[k.id] || 0));
     const cogs = cogsRate * units;                                  // cost of goods follows volume, not price
@@ -565,6 +611,28 @@ async function tick(c, uid) {
   }
   cash += genDiv;
 
+  // Standing, and the news when it moves. One short line each, in his dialect,
+  // saying what changed and who did it.
+  const prevRanks = (u.market_prev && typeof u.market_prev === 'object') ? u.market_prev : {};
+  const nextRanks = { ...prevRanks };
+  for (const [sector, power] of Object.entries(myBest)) {
+    const ahead = rivalRowsNow.filter(r => r.sector === sector && rivalPowerOf(r) > power)
+      .sort((a, b) => rivalPowerOf(b) - rivalPowerOf(a));
+    const rank = ahead.length + 1;
+    const was = prevRanks[sector];
+    if (was !== undefined && rank > Number(was)) {
+      newsOut.push(['market_down', 'encourage', `${ahead[0] ? ahead[0].name : 'منافس'} سبقك في ${SECTORS[sector] ? SECTORS[sector].name : sector}`,
+        `${ahead[0] ? ahead[0].name : 'المنافس'} كبر وعدّاك. نصيبك من السوق قلّ، فإيرادك قلّ من غير ما تعمل حاجة غلط. الطريقة الوحيدة ترجع: فرع أو موظفين أو مستوى أعلى.`]);
+    } else if (was !== undefined && rank < Number(was)) {
+      newsOut.push(['market_up', 'celebrate', `عدّيت ${ahead.length ? (ahead[ahead.length - 1] || {}).name || 'منافس' : 'الكل'} في ${SECTORS[sector] ? SECTORS[sector].name : sector}`,
+        `مكانك بقى أحسن في السوق. نصيبك كبر، وإيرادك هيزيد على نفس الشغل.`]);
+    }
+    nextRanks[sector] = rank;
+  }
+  if (Object.keys(nextRanks).length) {
+    await c.query('update users set market_prev=$1 where id=$2', [JSON.stringify(nextRanks), uid]);
+  }
+
   // Experience: business scale. Trust: how reliably the business performs.
   const xpPerHour = assetVal / 2000 + 5 * companies.length + 2 * assets.length;
   const xpTotal = xpPerHour * hours + Number(u.xp_carry);
@@ -666,6 +734,40 @@ async function buildState(c, uid, summary, ctx = {}) {
     };
   }
 
+  // The market board: for every sector he is in, his share against the rivals,
+  // ranked, with how much each rival has grown since he last opened the panel so
+  // a falling income can be read in one line instead of worked out.
+  const marketBoard = [];
+  const rivalRows = (await c.query('select id,sector,name,level,value,branches from rivals order by sector')).rows;
+  const seen = (u.market_seen && typeof u.market_seen === 'object') ? u.market_seen : {};
+  const bySector = rivalRows.reduce((a, r) => { (a[r.sector] ||= []).push(r); return a; }, {});
+  for (const [sector, list] of Object.entries(bySector)) {
+    const mine = companiesOut.filter(k => k.sector === sector);
+    if (!mine.length) continue;             // only the markets he actually competes in
+    const staffOf = k => Object.values(k.staff || {}).reduce((a, b) => a + Number(b), 0);
+    const rows = mine.map(k => ({ you: true, name: k.name, id: k.id,
+      power: companyPower(k, staffOf(k), (k.sites || {}).branch || 0, (k.sites || {}).factory || 0) }))
+      .concat(list.map(r => {
+        const before = Number(seen[r.id]);
+        return { you: false, name: r.name, power: rivalPowerOf(r), value: Number(r.value),
+          grew: before > 0 ? Math.round((Number(r.value) / before - 1) * 1000) / 10 : null };
+      }));
+    const total = rows.reduce((a, r) => a + r.power, 0) || 1;
+    rows.forEach(r => { r.share = Math.round(r.power / total * 1000) / 10; });
+    rows.sort((a, b) => b.power - a.power);
+    rows.forEach((r, i) => { r.rank = i + 1; });
+    const best = rows.find(r => r.you);
+    const risers = rows.filter(r => !r.you && r.grew > 0).sort((a, b) => b.grew - a.grew);
+    let summary = null;
+    if (best) {
+      summary = best.rank === 1
+        ? `إنت رقم واحد في ${SECTORS[sector] ? SECTORS[sector].name : sector} بنصيب ${best.share}%.`
+        : `${rows[0].name} قدّامك بنصيب ${rows[0].share}% مقابل ${best.share}%، وفات عليه ${risers[0] ? risers[0].name + ' كبر ' + risers[0].grew + '%' : 'مفيش حد كبر'} من آخر مرة شفت.`;
+    }
+    marketBoard.push({ sector, name: SECTORS[sector] ? SECTORS[sector].name : sector, rows,
+      rank: best ? best.rank : null, of: rows.length, share: best ? best.share : 0, summary });
+  }
+
   const sectors = {};
   for (const [k, s] of Object.entries(SECTORS)) {
     sectors[k] = { name: s.name, setup: s.setup, rev: s.rev, rent: s.rent, cogs: s.cogs, elastic: ELASTICITY[k] ?? 1.1 };
@@ -700,6 +802,7 @@ async function buildState(c, uid, summary, ctx = {}) {
     rates: { wage: WAGE, living: LIVING, tax: TAX, hire: HIRE_COST, upgradeMult: UPGRADE_MULT,
       loanRate: LOAN_RATE, maxOfflineHours: MAX_OFFLINE_HOURS, sharkCooldownHours: SHARK_COOLDOWN_MS / 3600000 },
     lastVisit,
+    market: marketBoard,
     admin: !!ctx.admin,
     actingAs: ctx.actingAs || null,
     shark: { canEnter: !nextAt || nextAt <= new Date(), nextAt, session: sess },
@@ -812,6 +915,18 @@ app.post('/api/password', auth, authLimiter, async (req, res, next) => {
 });
 
 app.get('/api/state', auth, act(async () => ''));
+
+// He opened the market panel: remember where the rivals stood, so the next visit
+// can say which one grew and by how much.
+app.post('/api/market/seen', auth, async (req, res, next) => {
+  try {
+    const rows = (await pool.query('select id,value from rivals')).rows;
+    const map = {};
+    rows.forEach(r => { map[r.id] = Number(r.value); });
+    await pool.query('update users set market_seen=$1 where id=$2', [JSON.stringify(map), req.uid]);
+    res.json({ ok: true });
+  } catch (e) { next(e); }
+});
 
 // Acknowledge the since-last-visit summary so it is shown once.
 app.post('/api/visit/ack', auth, act(async (c, u, b) => {
