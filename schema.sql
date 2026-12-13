@@ -310,3 +310,11 @@ create table if not exists investments(
 );
 create index if not exists investments_shark on investments(shark_user_id, id desc);
 create index if not exists investments_company on investments(company_id);
+
+-- Settlement of a member company's dividend: the estimate made on the shark's
+-- clock and the real figure from the member's own clock are kept apart, and the
+-- payout is always credit minus what has already been paid, so nothing is paid
+-- twice and the real profit wins as soon as it exists.
+alter table investments add column if not exists est_total numeric(18,2) not null default 0;
+alter table investments add column if not exists real_total numeric(18,2) not null default 0;
+alter table investments add column if not exists credit numeric(18,2) not null default 0;

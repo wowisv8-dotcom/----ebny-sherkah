@@ -378,11 +378,47 @@ function settings() {
 }
 
 const BASE_TABS = [['home', 'الرئيسية', home], ['co', 'شركاتي', companies], ['as', 'عقارات', assets],
-  ['mk', 'فرص', market], ['news', 'أخبار', news], ['sh', 'شارك تانك', shark], ['st', 'إعدادات', settings]];
+  ['mk', 'فرص', market], ['news', 'أخبار', news], ['sh', 'شارك تانك', shark], ['iv', 'كمستثمر', investor],
+  ['st', 'إعدادات', settings]];
 function tabs() {
   if (!S) return BASE_TABS;
   const T = (S.user.mode || '2d') === '3d' ? [['city', 'المدينة', city]].concat(BASE_TABS) : BASE_TABS;
   return S.admin ? T.concat([['adm', 'الإدارة', adminPanel]]) : T;
+}
+
+// The investor side: his own money into other people's companies, and the
+// portfolio that shows what each stake has actually paid him.
+let SD = null;
+function investor() {
+  if (!SD) return `<h3 class="gold">كمستثمر</h3><div class="mut">بيتحمّل…</div><button data-act="ivload">تحميل</button>`;
+  const me = SD.settings || {};
+  const head = `<div class="row"><h3 class="gold">${esc(me.display_name || 'Admin')} <span class="mut">${esc(me.sub_name || '')}</span></h3>
+    <button class="sec" data-act="ivload">تحديث</button></div>
+    <div class="mut">رصيدك: ${fmt(SD.cash)}. بتستثمر فلوسك في شركة، وبتاخد نسبة من أرباحها كل ما تكسب. وممكن تخسر.</div>`;
+  const deals = (SD.ventures || []).map(v => {
+    const profit = Number(v.last_profit);
+    const sector = S.sectors && S.sectors[v.sector] ? S.sectors[v.sector].name : v.sector;
+    return `<div class="card">
+      <div class="row"><b>${esc(v.name)}</b><span class="mut">${v.kind === 'member' ? 'عضو حقيقي' : 'مؤسس'} • ${esc(sector)}</span></div>
+      <div class="mut">${esc(v.founder)} — ${esc(v.story || '')}</div>
+      <div class="row"><span>قيمة</span><b>${fmt(v.value)}</b><span>ربح/ساعة</span><b class="${profit < 0 ? 'red' : 'gold'}">${fmt(profit)}</b></div>
+      <div class="row"><span>طالب</span><b>${fmt(v.ask_amount)}</b><span>مقابل</span><b>${Number(v.equity_offered)}%</b></div>
+      <div class="row"><span>المبلغ</span><input type="number" step="any" data-iv-amt="${v.id}" value="${Math.round(Number(v.ask_amount))}">
+        <span>الحصة</span><input type="number" step="any" data-iv-eq="${v.id}" value="${Math.round(Number(v.equity_offered))}"></div>
+      <button data-act="ivgo" data-id="${v.id}">استثمر</button>
+    </div>`;
+  }).join('');
+  const pf = (SD.portfolio || []).length ? SD.portfolio.map(p => {
+    const paid = Number(p.paid_total), amt = Number(p.amount);
+    const worth = p.company_value != null ? Number(p.company_value) * Number(p.equity) / 100
+      : (p.venture_status === 'gone' ? 0 : Number(p.venture_value || 0) * Number(p.equity) / 100);
+    return `<div class="card"><div class="row"><b>${esc(p.venture_name)}</b>
+      <span class="mut">${p.status === 'lost' ? 'اتقفلت وخسرت' : 'شغالة'}</span></div>
+      <div class="row"><span>دفعت</span><b>${fmt(amt)}</b><span>حصة</span><b>${Number(p.equity)}%</b></div>
+      <div class="row"><span>قيمتها دلوقتي</span><b class="${worth < amt ? 'red' : 'gold'}">${fmt(worth)}</b><span>دفعتلك</span><b class="gold">${fmt(paid)}</b></div></div>`;
+  }).join('') : '<div class="mut">مفيش استثمارات لسه</div>';
+  return `${head}<h3 class="gold">شركات بتدور على شريك</h3>${deals || '<div class="mut">مفيش فرص دلوقتي</div>'}
+    <h3 class="gold">محفظتي</h3>${pf}`;
 }
 
 // The admin screen only exists when the server says this account is an admin;
@@ -463,6 +499,7 @@ document.addEventListener('click', async e => {
   if (t.dataset.tab) {
     tab = t.dataset.tab; note = null; if (tab !== 'co') manageId = null;
     if (tab === 'adm') { try { ADM = await api('/api/admin/overview'); } catch (e) { ADM = null; note = { ok: false, t: e.message }; } }
+    if (tab === 'iv') { try { SD = await api('/api/shark/deals'); } catch (e) { SD = null; note = { ok: false, t: e.message }; } }
     return render();
   }
   const d = t.dataset;
@@ -482,6 +519,18 @@ document.addEventListener('click', async e => {
     case 'sellasset': return run(`/api/asset/${d.id}/sell`, {});
     case 'accept': return run('/api/shark/accept', { session_id: Number(d.sid), index: Number(d.idx) });
     case 'readall': return run('/api/news/read', { all: true });
+    case 'ivload': try { SD = await api('/api/shark/deals'); note = null; } catch (e) { note = { ok: false, t: e.message }; } return render();
+    case 'ivgo': {
+      const amt = Number((document.querySelector(`[data-iv-amt="${d.id}"]`) || {}).value);
+      const eq = Number((document.querySelector(`[data-iv-eq="${d.id}"]`) || {}).value);
+      try {
+        const j = await api('/api/shark/invest', { venture_id: Number(d.id), amount: amt, equity: eq });
+        if (j.state) S = j.state;
+        SD = await api('/api/shark/deals');
+        note = { ok: true, t: j.msg };
+      } catch (e) { note = { ok: false, t: e.message }; }
+      return render();
+    }
     case 'admload': try { ADM = await api('/api/admin/overview'); note = null; } catch (e) { note = { ok: false, t: e.message }; } return render();
     case 'admuser': {
       const g = f => { const el = document.querySelector(`[data-adm-u="${d.id}"][data-f="${f}"]`); return el ? Number(el.value) : undefined; };

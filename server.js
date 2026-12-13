@@ -427,11 +427,10 @@ async function tick(c, uid) {
         for (const inv of backs) {
           const share = soldEq > 0 ? investor * Number(inv.equity) / soldEq : 0;
           if (share <= 0.5) continue;
-          await c.query('update users set cash=cash+$1 where id=$2', [round2(share), inv.shark_user_id]);
-          await c.query(`insert into ledger(user_id,type,amount,balance_after,note)
-            select id,'shark_dividend',$1,cash,$2 from users where id=id and id=$3`,
-            [round2(share), `نصيبك من ${k.name}`, inv.shark_user_id]);
-          await c.query('update investments set paid_total=paid_total+$1 where id=$2', [round2(share), inv.id]);
+          // the real profit is authoritative, and it can never claw back money the
+          // shark has already been paid: it only sets what is still owed
+          await c.query(`update investments set real_total=real_total+$1,
+              credit=greatest(real_total+$1, paid_total) where id=$2`, [round2(share), inv.id]);
         }
       }
       const rest = gross - investor;
@@ -514,6 +513,36 @@ async function tick(c, uid) {
   // Stakes in generated ventures pay from the venture's own profit, and a dud pays
   // nothing. A venture can also go under, which takes the stake with it.
   let genDiv = 0;
+  // A stake in a real member's company keeps paying on the shark's own clock at
+  // that company's last known profit rate, so an investment is never dead just
+  // because the member has not opened the game. The member's own tick later
+  // replaces the estimate with the real figure; the payout is credit minus paid,
+  // so the difference settles once and nothing is paid twice.
+  const memInv = (await c.query(`select i.id,i.equity,i.paid_total,i.credit,i.est_total,i.real_total,i.venture_name,
+      c.last_profit,c.peak_profit,c.level,c.sector from investments i join companies c on c.id=i.company_id
+     where i.shark_user_id=$1 and i.status='active'`, [uid])).rows;
+  for (const inv of memInv) {
+    // a company that has never ticked has no last_profit yet, so the estimate
+    // falls back to what its sector and level should earn, otherwise a member who
+    // never opens the game would pay him nothing at all
+    let rate = Number(inv.last_profit);
+    if (!(rate > 0)) rate = Math.max(Number(inv.peak_profit) || 0, sectorRate(inv.sector, Number(inv.level) || 1));
+    const est = Math.max(0, rate) * Number(inv.equity) / 100 * hours;
+    if (est > 0.5) {
+      await c.query(`update investments set est_total=est_total+$1,
+          credit=case when real_total > 0 then greatest(real_total, paid_total)
+                      else greatest(est_total+$1, paid_total) end
+        where id=$2`, [round2(est), inv.id]);
+      inv.credit = Number(inv.real_total) > 0
+        ? Math.max(Number(inv.real_total), Number(inv.paid_total))
+        : Math.max(Number(inv.est_total) + est, Number(inv.paid_total));
+    }
+    const due = Number(inv.credit) - Number(inv.paid_total);
+    if (due > 0.5) {
+      genDiv += due;
+      await c.query('update investments set paid_total=paid_total+$1 where id=$2', [round2(due), inv.id]);
+    }
+  }
   const genInv = (await c.query(`select i.id,i.amount,i.equity,i.venture_name,v.last_profit,v.risk,v.status
       from investments i join ventures v on v.id=i.venture_id
      where i.shark_user_id=$1 and i.status='active' and i.company_id is null`, [uid])).rows;
@@ -1019,6 +1048,13 @@ async function ensureDealFlow(c) {
       values('generated',$1,$2,$3,$4,$5,$6,$7,$8,$9,$10)`,
       [pick(FOUNDER_NAMES), pick(VENTURE_NAMES), sector, value, profit, Math.max(5000, ask), equity, profile, spec.story, spec.risk]);
   }
+}
+
+// What a company of this sector and level should earn an hour before it has ever
+// reported a profit of its own. Used only for the estimate side of a settlement.
+function sectorRate(sector, level) {
+  const s = SECTORS[sector] || SECTORS.retail;
+  return Math.max(0, (s.rev * (1 - s.cogs) - s.rent) * Math.max(1, level));
 }
 
 const sharkIdentity = async c => (await c.query('select * from shark_settings where id=1')).rows[0]
