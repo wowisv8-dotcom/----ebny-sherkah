@@ -390,6 +390,10 @@ form,
 form p {
   margin: 0;
 }
+/* the story is several paragraphs now: give them air, and only them */
+.story p + p {
+  margin-top: 14px;
+}
 .skills {
   grid-template-columns: repeat(auto-fit, minmax(170px, 1fr));
 }
