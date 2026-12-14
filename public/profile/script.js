@@ -139,6 +139,13 @@ $(".magic").onclick = () => {
 // رابط لعبة الاستثمار المستقلة: ضَع رابط الموقع المنشور هنا عند جاهزيته.
 // مثال: https://your-game-site.com
 const investmentGameUrl = "https://br-mute-heart-bddy68r8-ebny.compute.c-8.us-east-2.aws.neon.tech/";
+// The hero's game button points at the same place as the game card.
+const gameLink = document.getElementById("gameLink");
+if (gameLink && investmentGameUrl) {
+  gameLink.href = investmentGameUrl;
+  gameLink.target = "_blank";
+  gameLink.rel = "noopener noreferrer";
+}
 
 // Each card opens a playable version of its experiment, or an external project site.
 const projects = [

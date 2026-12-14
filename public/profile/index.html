@@ -4,118 +4,184 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>حسن السيد | ملفي الشخصي</title>
+    <meta name="theme-color" content="#2f5bea" />
     <link
       href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700;800;900&display=swap"
       rel="stylesheet"
     />
     <link rel="stylesheet" href="style.css" />
     <script defer src="script.js"></script>
+    <script defer src="intro.js"></script>
+    <noscript>
+      <style>
+        #intro {
+          display: none !important;
+        }
+      </style>
+    </noscript>
   </head>
   <body>
-    <header>
-      <nav class="wrap">
-        <a class="brand" href="#home"><b dir="ltr">&lt;/&gt;</b> حسن السيد</a>
-        <div class="links">
-          <a href="#about">عن حسن</a><a href="#skills">مهاراتي</a
-          ><a href="#projects">مشاريعي</a><a href="#contact">تواصل</a>
-        </div>
-        <button
-          class="theme"
-          aria-label="تفعيل الوضع الداكن"
-          aria-pressed="false"
-        >
-          ☾
+    <div id="intro">
+      <div id="stage">
+        <div class="grid" aria-hidden="true"></div>
+        <canvas id="cv" aria-hidden="true"></canvas>
+        <button class="skip" id="skip" type="button">
+          تخطّى ← شوف البروفايل
         </button>
-      </nav>
-    </header>
-    <main id="home">
-      <section class="hero">
-        <div class="wrap hero-inner">
-          <div class="intro">
-            <span class="badge"><i></i> أهلاً بيك في عالمي!</span>
-            <h1>أنا <strong>حسن السيد</strong></h1>
-            <h2>مبرمج صغير، وأفكار كبيرة<span>!</span></h2>
-            <p>
-              أنا طالب في سنة ٦ ابتدائي، بحب البرمجة وألعاب التفكير.<br />هنا
-              بحوّل أفكاري لألعاب وتجارب تقدر تجرّبها بنفسك.
-            </p>
-            <div class="actions">
-              <a class="btn primary" href="#projects"
-                ><span aria-hidden="true">▦</span> شوف مشاريعي</a
-              ><a class="btn" href="#contact"
-                ><span aria-hidden="true">✉</span> تواصل معايا</a
-              >
-            </div>
+        <div class="intro-reveal" id="rv">
+          <div class="kicker">أهلاً بيك في عالمي</div>
+          <h1>أنا <em>حسن السيد</em></h1>
+          <div class="sub">مبرمج صغير، وأفكار كبيرة<span>!</span></div>
+          <div class="rule" id="rule"></div>
+          <p class="bio">
+            طالب في سنة ٦ ابتدائي، بحب البرمجة وألعاب التفكير. هنا بحوّل أفكاري
+            لألعاب وتجارب تقدر تجرّبها بنفسك.
+          </p>
+          <div class="hint">دوس «تخطّى» في أي وقت تدخل على طول</div>
+        </div>
+      </div>
+    </div>
+
+    <div class="wrap">
+      <header>
+        <div class="bar">
+          <a class="brand" href="#home"><i dir="ltr">&lt;/&gt;</i> حسن السيد</a>
+          <button class="theme" aria-label="تفعيل الوضع الداكن" aria-pressed="false">☾</button>
+        </div>
+        <nav class="links" aria-label="أقسام الصفحة">
+          <a href="#about">عن حسن</a>
+          <a href="#skills">مهاراتي</a>
+          <a href="#projects">مشاريعي</a>
+          <a href="#contact">تواصل</a>
+        </nav>
+      </header>
+
+      <main id="home">
+        <section class="hero">
+          <span class="badge"><b></b> أهلاً بيك في عالمي!</span>
+          <h1>أنا <em>حسن السيد</em></h1>
+          <p class="sub">مبرمج صغير، وأفكار كبيرة<span>!</span></p>
+          <p class="lede">
+            طالب في سنة ٦ ابتدائي، بحب البرمجة وألعاب التفكير.<br />هنا بحوّل
+            أفكاري لألعاب وتجارب تقدر تجرّبها بنفسك.
+          </p>
+          <div class="stats">
+            <div class="stat"><b>٤</b><span>مشاريع</span></div>
+            <div class="stat"><b>٦</b><span>ابتدائي</span></div>
+            <div class="stat"><b>كود</b><span>بيبني بنفسه</span></div>
           </div>
+          <div class="actions">
+            <a class="btn primary" href="#projects">شوف مشاريعي</a>
+            <a class="btn ghost" href="#contact">تواصل معايا</a>
+          </div>
+        </section>
+
+        <section class="scene-panel" aria-label="عالم حسن">
           <div class="scene">
-            <svg
-              class="world"
-              id="world"
-              viewBox="0 0 480 310"
-              aria-hidden="true"
-            ></svg>
+            <svg class="world" id="world" viewBox="0 0 480 310" aria-hidden="true"></svg>
             <div class="portrait" role="img" aria-label="صورة حسن السيد">
-              <svg id="sprite" viewBox="0 0 24 25" aria-hidden="true"></svg
-              ><img src="p1.jpeg" alt="" id="avatar" />
+              <svg id="sprite" viewBox="0 0 24 25" aria-hidden="true"></svg>
+              <img src="p1.jpeg" alt="" id="avatar" />
             </div>
             <button class="magic" type="button">
-              <span aria-hidden="true">✦</span> جرّب سحر الكود</button
-            ><span class="burst" aria-live="polite"></span>
+              <span aria-hidden="true">✦</span> جرّب سحر الكود
+            </button>
+            <span class="burst" aria-live="polite"></span>
           </div>
-        </div>
-      </section>
-      <section id="projects" class="wrap section">
-        <div class="section-top">
-          <h2><span class="title-icon" aria-hidden="true">▦</span> مشاريعي</h2>
+        </section>
+
+        <section class="feature">
+          <div class="txt">
+            <div class="k">مشروعي الكبير</div>
+            <h3>ابني شركة</h3>
+            <p>لعبة اقتصاد مصرية: تبدأ بـ٥٠ ألف جنيه، وتبني إمبراطورية.</p>
+            <a id="gameLink" href="#projects">العبها دلوقتي ←</a>
+          </div>
+          <div class="art" aria-hidden="true">
+            <svg viewBox="0 0 12 12" shape-rendering="crispEdges">
+              <rect width="12" height="12" fill="#0d1424" />
+              <rect x="1" y="7" width="3" height="4" fill="#245b43" />
+              <rect x="4.5" y="5" width="3" height="6" fill="#2f6d52" />
+              <rect x="8" y="8" width="3" height="3" fill="#245b43" />
+              <rect x="2" y="8" width="1" height="1" fill="#fff6dd" />
+              <rect x="5.5" y="6" width="1" height="1" fill="#fff6dd" />
+              <rect x="5.5" y="8" width="1" height="1" fill="#fff6dd" />
+              <rect x="9" y="9" width="1" height="1" fill="#fff6dd" />
+              <rect x="9.5" y="2" width=".8" height="4" fill="#242938" />
+              <rect x="10.3" y="2" width="1.2" height=".8" fill="#f4c65e" />
+            </svg>
+          </div>
+        </section>
+
+        <section id="about" class="section">
+          <div class="shead">
+            <h2>مين هو حسن؟ 👋</h2>
+            <span>حكايتي باختصار</span>
+          </div>
+          <div class="story">
+            <p>بصوا، أنا حسن، ولد عايش في القاهرة، وعندي 12 سنة.</p>
+            <p>من وأنا عندي 11 سنة، بدأت أفكر إزاي أقدر أعمل موقع إلكتروني خاص بيا، وأستفيد منه في التعلم وتنفيذ أفكاري، وإزاي أقدر أعمل حاجات كتير باستخدام التكنولوجيا.</p>
+            <p>بدأت رحلتي مع البرمجة من نفسي، وكنت بتعلم بمساعدة الذكاء الاصطناعي (AI)، أجرب وأكتشف وأتعلم حاجات جديدة.</p>
+            <p>وبعد كده بدأت أول خطوة تعليمية منظمة ليا من خلال كورس CURVO، وده ساعدني أبدأ أتعلم البرمجة بشكل أعمق وأطور من مهاراتي.</p>
+            <p>أنا لسه في بداية الطريق، لكن عندي طموح كبير إني أتعلم وأطور من نفسي، وأحوّل أفكارى لمشاريع حقيقية يشوفها الناس ويستخدموها.</p>
+            <p>ودي مجرد البداية، ولسه عندي أفكار كتير نفسي أنفذها! 🚀</p>
+          </div>
+        </section>
+
+        <section id="skills" class="section">
+          <div class="shead">
+            <h2>مهاراتي</h2>
+            <span>اللي بتعلمه دلوقتي</span>
+          </div>
+          <div class="skills"></div>
+        </section>
+
+        <section id="projects" class="section">
+          <div class="shead">
+            <h2>مشاريعي</h2>
+            <span>جرّبها بنفسك</span>
+          </div>
           <div class="filters" aria-label="تصفية المشاريع">
-            <button data-filter="all" aria-pressed="true">الكل</button
-            ><button data-filter="game" aria-pressed="false">
-              ألعاب وتفكير</button
-            ><button data-filter="web" aria-pressed="false">ويب</button>
+            <button data-filter="all" aria-pressed="true">الكل</button>
+            <button data-filter="game" aria-pressed="false">ألعاب وتفكير</button>
+            <button data-filter="web" aria-pressed="false">ويب</button>
           </div>
-        </div>
-        <div class="projects"></div>
-      </section>
-      <section id="about" class="wrap section reveal">
-        <h2><span class="title-icon" aria-hidden="true">☺</span> مين هو حسن؟ 👋</h2>
-        <div class="story">
-          <p>بصوا، أنا حسن، ولد عايش في القاهرة، وعندي 12 سنة.</p>
-          <p>من وأنا عندي 11 سنة، بدأت أفكر إزاي أقدر أعمل موقع إلكتروني خاص بيا، وأستفيد منه في التعلم وتنفيذ أفكاري، وإزاي أقدر أعمل حاجات كتير باستخدام التكنولوجيا.</p>
-          <p>بدأت رحلتي مع البرمجة من نفسي، وكنت بتعلم بمساعدة الذكاء الاصطناعي (AI)، أجرب وأكتشف وأتعلم حاجات جديدة.</p>
-          <p>وبعد كده بدأت أول خطوة تعليمية منظمة ليا من خلال كورس CURVO، وده ساعدني أبدأ أتعلم البرمجة بشكل أعمق وأطور من مهاراتي.</p>
-          <p>أنا لسه في بداية الطريق، لكن عندي طموح كبير إني أتعلم وأطور من نفسي، وأحوّل أفكارى لمشاريع حقيقية يشوفها الناس ويستخدموها.</p>
-          <p>ودي مجرد البداية، ولسه عندي أفكار كتير نفسي أنفذها! 🚀</p>
-        </div>
-      </section>
-      <section id="skills" class="wrap section reveal">
-        <h2><span class="title-icon" aria-hidden="true">⌁</span> مهاراتي</h2>
-        <div class="skills"></div>
-      </section>
-      <section id="contact" class="wrap section reveal">
-        <h2>
-          <span class="title-icon" aria-hidden="true">✉</span> تواصل معايا
-        </h2>
-        <form novalidate>
-          <p>عندك فكرة لعبة؟ اكتبها هنا في صندوق الرسائل.</p>
-          <label
-            >اسمك<input
-              name="sender"
-              required
-              maxlength="60"
-              autocomplete="given-name" /></label
-          ><label
-            >رسالتك<textarea
-              name="message"
-              rows="3"
-              required
-              maxlength="1000"
-            ></textarea></label
-          ><button class="btn primary">ابعت الرسالة</button
-          ><output role="status"></output>
-        </form>
-      </section>
-    </main>
-    <footer>صُنع بحب للكود <span dir="ltr">&lt;/&gt;</span> حسن السيد</footer>
+          <div class="projects"></div>
+        </section>
+
+        <section id="contact" class="section">
+          <div class="shead">
+            <h2>تواصل معايا</h2>
+            <span>عندك فكرة؟ اكتبها</span>
+          </div>
+          <form novalidate>
+            <p>عندك فكرة لعبة؟ اكتبها هنا في صندوق الرسائل.</p>
+            <label
+              >اسمك<input
+                name="sender"
+                required
+                maxlength="60"
+                autocomplete="given-name"
+            /></label>
+            <label
+              >رسالتك<textarea
+                name="message"
+                rows="3"
+                required
+                maxlength="1000"
+              ></textarea>
+            </label>
+            <button class="btn primary">ابعت الرسالة</button>
+            <output role="status"></output>
+          </form>
+        </section>
+      </main>
+
+      <footer>
+        <span>صُنع بحب للكود <b dir="ltr">&lt;/&gt;</b> حسن السيد</span>
+      </footer>
+    </div>
+
     <dialog aria-labelledby="modal-title">
       <button type="button" class="close" aria-label="إغلاق">×</button>
       <h2 id="modal-title"></h2>
