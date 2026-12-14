@@ -105,6 +105,7 @@ function home() {
     ['news', 'الأخبار', S.unread ? `${S.unread} جديد` : '—'],
     ['sh', 'شارك تانك', !S.companies.length ? 'محتاج شركة' : (S.shark.canEnter ? 'متاح' : 'مقفول')]
   ];
+  if (S.tender) tiles.splice(1, 0, ['tz', 'مزاد توريد', `${Math.max(0, Math.ceil((S.tender.seconds_left || 0) / 60))} دقيقة`]);
   const firstRun = !S.companies.length && !localStorage.getItem('ebny.firstrun');
   return `${visitBanner()}
   ${firstRun ? `<div class="card"><h3>إزاي اللعبة دي بتشتغل</h3>
@@ -424,10 +425,37 @@ function settings() {
 const BASE_TABS = [['home', 'الرئيسية', home], ['co', 'شركاتي', companies], ['as', 'عقارات', assets],
   ['mk', 'فرص', market], ['souq', 'السوق', marketBoard], ['news', 'أخبار', news], ['sh', 'شارك تانك', shark], ['iv', 'كمستثمر', investor],
   ['st', 'إعدادات', settings]];
+function tenderTab() {
+  const t = S.tender;
+  if (!t) return `<h3 class="gold">مزاد توريد</h3><div class="mut">مفيش مزاد شغال دلوقتي. بيفتح واحد جديد لوحده كل شوية.</div>`;
+  const left = t.seconds_left || 0;
+  const mm = String(Math.floor(left / 60)).padStart(2, '0'), ss = String(left % 60).padStart(2, '0');
+  const worth = t.per_hour * t.duration_hours;
+  const next = t.best + t.increment;
+  const mine = t.my_bid || 0;
+  const winning = mine > 0 && mine >= t.best;
+  return `<h3 class="gold">مزاد: ${esc(t.title)}</h3>
+  <div class="card">
+    <div class="mut">${esc(t.body || '')}</div>
+    <div class="row"><span>بيدفع في الساعة</span><b class="gold">${fmt(t.per_hour)}</b></div>
+    <div class="row"><span>لمدة</span><b>${t.duration_hours} ساعة</b><span>قيمة العقد</span><b>${fmt(worth)}</b></div>
+    <div class="row"><span>${esc(t.rival_a || 'منافس')} واقف عند</span><b class="${winning ? '' : 'red'}">${fmt(t.best)}</b></div>
+    <div class="row"><span>مزايدتك</span><b class="${winning ? 'gold' : ''}">${mine ? fmt(mine) : 'لسه مزايدتش'}</b></div>
+    <div class="row"><span>يقفل بعد</span><b class="${left < 300 ? 'red' : ''}">${mm}:${ss}</b></div>
+    <div class="mut">لو كسبت بتدفع مزايدتك مرة واحدة، والعقد بيدفع ${fmt(t.per_hour)} كل ساعة. لو زايدت فوق قيمة العقد (${fmt(worth)}) بتخسر.</div>
+    <div class="row"><input type="text" inputmode="decimal" data-bid="${t.id}" value="${next}"></div>
+    <div class="row"><button data-act="bid" data-id="${t.id}">زايد</button>
+      <button class="sec" data-act="bidplus" data-id="${t.id}" data-n="3">+٣ خطوات</button></div>
+  </div>`;
+}
 function tabs() {
   if (!S) return BASE_TABS;
-  const T = (S.user.mode || '2d') === '3d' ? [['city', 'المدينة', city]].concat(BASE_TABS) : BASE_TABS;
-  return S.admin ? T.concat([['adm', 'الإدارة', adminPanel]]) : T;
+  const T = (S.user.mode || '2d') === '3d' ? [['city', 'المدينة', city]].concat(BASE_TABS) : BASE_TABS.slice();
+  const st = T.find(x => x[0] === 'st');
+  const arr = T.filter(x => x[0] !== 'st');
+  if (S.tender) arr.push(['tz', 'مزاد', tenderTab]);
+  arr.push(st);
+  return S.admin ? arr.concat([['adm', 'الإدارة', adminPanel]]) : arr;
 }
 
 // The market: his share against named rivals in every sector he is in. The one
@@ -773,6 +801,17 @@ document.addEventListener('click', async e => {
         const j = await api('/api/shark/invest', { venture_id: Number(d.id), amount: amt, equity: eq });
         if (j.state) S = j.state;
         SD = await api('/api/shark/deals');
+        note = { ok: true, t: j.msg };
+      } catch (e) { note = { ok: false, t: e.message }; }
+      return render();
+    }
+    case 'bid': case 'bidplus': {
+      let amount = numAr((document.querySelector(`[data-bid="${d.id}"]`) || {}).value);
+      if (d.act === 'bidplus' && S.tender) amount = S.tender.best + S.tender.increment * (Number(d.n) || 3);
+      if (amount === undefined) { note = { ok: false, t: 'اكتب مبلغ صحيح' }; return render(); }
+      try {
+        const j = await api(`/api/tender/${d.id}/bid`, { amount });
+        if (j.state) S = j.state;
         note = { ok: true, t: j.msg };
       } catch (e) { note = { ok: false, t: e.message }; }
       return render();

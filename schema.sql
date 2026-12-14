@@ -378,6 +378,33 @@ create table if not exists admin_edits (
 );
 create index if not exists admin_edits_target on admin_edits (target_user_id, id desc);
 
+-- Supply tenders: a contract goes to the highest bidder on a real clock, and
+-- the rivals' best offer climbs while the clock runs. The bid is money he pays
+-- when he wins, so bidding above what the contract pays is a real loss.
+create table if not exists tenders (
+  id serial primary key,
+  user_id int not null references users(id) on delete cascade,
+  company_id int,
+  sector text not null,
+  title text not null,
+  from_name text not null,
+  body text,
+  per_hour numeric(18,2) not null,
+  duration_hours int not null,
+  min_bid numeric(18,2) not null,
+  increment numeric(18,2) not null,
+  rival_a text,
+  rival_b text,
+  seed int not null,
+  my_bid numeric(18,2),
+  closes_at timestamptz not null,
+  status text not null default 'open',
+  winner text,
+  settled_at timestamptz,
+  created_at timestamptz not null default now()
+);
+create index if not exists tenders_user on tenders(user_id, status, closes_at desc);
+
 -- messages from the contact form on the profile page. No readable address and
 -- no browser string: the address is only kept as a peppered hash, and only for
 -- the rate counter, which is swept after a day.

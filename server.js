@@ -139,6 +139,44 @@ async function getEcon(c) {
   return { inflation: infl, crisis_name: name, crisis_factor: f, crisis_until: until };
 }
 
+// ---------- Supply tenders: an auction on a real clock ----------
+// The idea is borrowed from two games and rebuilt for this economy: an auction
+// for a scarce contract (Power Grid) whose competition moves in real time (Offworld
+// Trading Company), so the number he is bidding against climbs while he watches.
+// A rival's best offer is a pure function of the tender's seed and how far the
+// clock has run, so it needs no background job and cannot be gamed by refreshing.
+const TENDER_BUYERS = ['سلسلة سوبر ماركت', 'شركة تصدير', 'مجموعة فنادق', 'محطات بنزين', 'بيت توزيع جملة'];
+function rivalBestBid(t, nowMs) {
+  const start = new Date(t.created_at).getTime(), end = new Date(t.closes_at).getTime();
+  const frac = Math.min(1, Math.max(0, (nowMs - start) / Math.max(1, end - start)));
+  const r = mulberry32(Number(t.seed) >>> 0)();
+  const worth = Number(t.per_hour) * Number(t.duration_hours);
+  const top = worth * (0.45 + 0.35 * r);            // rivals stop somewhere under the contract's worth
+  const min = Number(t.min_bid), inc = Number(t.increment);
+  return Math.round((min + (top - min) * Math.pow(frac, 0.8)) / inc) * inc;
+}
+async function ensureTender(c, u, companies) {
+  if (!companies.length) return;
+  if ((await c.query("select 1 from tenders where user_id=$1 and status='open'", [u.id])).rowCount) return;
+  const k = companies[Math.floor(Math.random() * companies.length)];
+  const s = SECTORS[k.sector] || SECTORS.food;
+  const perHour = Math.max(120, Math.round(s.rev * k.level * (0.10 + Math.random() * 0.08) / 10) * 10);
+  const hours = 12 + Math.floor(Math.random() * 25);
+  const worth = perHour * hours;
+  const minBid = Math.max(500, Math.round(worth * 0.15 / 500) * 500);
+  const increment = Math.max(250, Math.round(worth * 0.01 / 250) * 250);
+  const rivals = (await c.query('select name from rivals where sector=$1 order by value desc', [k.sector])).rows.map(r => r.name);
+  const from = TENDER_BUYERS[Math.floor(Math.random() * TENDER_BUYERS.length)];
+  const minutes = 20 + Math.floor(Math.random() * 40);
+  const body = `${from} بيشتري توريد ${k.name}: ${perHour.toLocaleString('ar-EG')} جنيه كل ساعة لمدة ${hours} ساعة، والعقد لصاحب أعلى مزايدة.`;
+  await c.query(`insert into tenders(user_id,company_id,sector,title,from_name,body,per_hour,duration_hours,min_bid,increment,rival_a,rival_b,seed,closes_at)
+    values($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13, now() + make_interval(mins => $14))`,
+    [u.id, k.id, k.sector, `توريد ${k.name}`, from, body, perHour, hours, minBid, increment,
+     rivals[0] || 'منافس', rivals[1] || null, Math.floor(Math.random() * 2147483647), minutes]);
+  await addNews(c, u.id, 'tender', 'info', `مزاد جديد: ${from}`,
+    `${body} المزاد قافل بعد ${minutes} دقيقة، والمنافسين بيعلى عليك.`);
+}
+
 // ---------- Voice: what the game says to him ----------
 // One line per mood, picked deterministically per player per day, so it feels
 // written for today and does not flicker on every refresh.
@@ -373,7 +411,13 @@ async function tick(c, uid) {
   const lastMs = new Date(u.last_tick).getTime();
   let elapsed = now - lastMs;
   if (!Number.isFinite(elapsed) || elapsed < 0) elapsed = 0;   // clock moved back: no credit, no rewind
-  if (elapsed < MIN_TICK_MS) return { u, summary: null };
+  if (elapsed < MIN_TICK_MS) {
+    // Too soon to pay anything out, but a player who just founded a company
+    // should still see the first auction waiting for him, not wait a minute.
+    const cos = (await c.query('select id,name,sector,level from companies where user_id=$1', [uid])).rows;
+    await ensureTender(c, u, cos);
+    return { u, summary: null };
+  }
 
   const capped = elapsed > MAX_OFFLINE_HOURS * 3600000;
   const useMs = Math.min(elapsed, MAX_OFFLINE_HOURS * 3600000);
@@ -515,6 +559,30 @@ async function tick(c, uid) {
     await c.query('update companies set reserve=$1,invested=$2,value=$3,last_profit=$4,peak_profit=$5,loss_streak=$6 where id=$7',
       [round2(reserve), round2(invested), round2(value), round2(perHour), round2(peak), streak, k.id]);
   }
+
+  // Tenders whose clock ran out are decided here, on the server clock, so a
+  // player who was away still gets his answer and nothing can be replayed.
+  const closedT = (await c.query("select * from tenders where user_id=$1 and status='open' and closes_at <= now() for update", [uid])).rows;
+  let tenderSpend = 0;
+  for (const t of closedT) {
+    const best = rivalBestBid(t, new Date(t.closes_at).getTime());
+    const mine = Number(t.my_bid || 0);
+    if (mine > 0 && mine >= best && cash >= mine) {
+      tenderSpend += mine;
+      await c.query(`insert into contracts(user_id,company_id,kind,from_name,terms,ends_at)
+        values($1,$2,'sponsorship',$3,$4, now() + make_interval(hours => $5))`,
+        [uid, t.company_id, t.from_name, JSON.stringify({ perHour: Number(t.per_hour), durationHours: Number(t.duration_hours), tender: t.id }), Number(t.duration_hours)]);
+      await c.query("update tenders set status='won', winner=$1, settled_at=now() where id=$2", [u.display_name || 'أنت', t.id]);
+      await bump(c, u, 80, 0.2);
+      newsOut.push(['tender', 'celebrate', `كسبت مزاد ${t.title}`,
+        `دفعت ${Math.round(mine).toLocaleString('ar-EG')} جنيه، والعقد بيدفع ${Math.round(Number(t.per_hour)).toLocaleString('ar-EG')} كل ساعة لمدة ${t.duration_hours} ساعة.`]);
+    } else {
+      const why = mine > 0 && mine >= best ? 'الرصيد مكانش كفاية وقت الإقفال' : `${t.rival_a} زايد عليك`;
+      await c.query("update tenders set status='lost', winner=$1, settled_at=now() where id=$2", [t.rival_a, t.id]);
+      newsOut.push(['tender', 'encourage', `${t.title} راح`, `${why}. المزاد اللي بعده جاي، ومفيش حاجة اتدفعت.`]);
+    }
+  }
+  await ensureTender(c, u, companies);
 
   // Living, upkeep and rent, then loan interest on a negative balance.
   let out = LIVING * inflation * hours;
@@ -660,20 +728,28 @@ async function tick(c, uid) {
     await c.query(`insert into ledger(user_id,type,amount,balance_after,note)
       select id,'shark_dividend',$1,cash,'نصيبك من استثماراتك' from users where id=$2`, [round2(genDiv), uid]);
   }
+  if (tenderSpend > 0) {
+    // Paid once, and named once: the tick's own accrual stays a clean delta of
+    // the company's day, and the auction payment is its own line in the ledger.
+    await c.query('update users set cash=cash-$1 where id=$2', [round2(tenderSpend), uid]);
+    cash = round2(cash - tenderSpend);
+    await c.query('insert into ledger(user_id,type,amount,balance_after,note) values($1,$2,$3,$4,$5)',
+      [uid, 'tender_win', -round2(tenderSpend), cash, 'مزاد توريد كسبته']);
+  }
 
   const acc = (await c.query(
     `insert into accruals(user_id,from_ts,to_ts,seconds,hours,capped,revenue,costs,interest,net,
        investor_paid,owner_paid,bonus_paid,reserve_added,dev_added,xp_gain,trust_delta)
      values($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17) returning id`,
     [uid, new Date(lastMs), toTs, Math.round(useMs / 1000), Math.round(hours * 10000) / 10000, capped,
-     round2(revenue), round2(costs), round2(interest), round2(cash - cashBefore),
+     round2(revenue), round2(costs), round2(interest), round2(cash + tenderSpend - cashBefore),
      round2(investorPaid), round2(ownerPaid), round2(bonusPaid), round2(reserveAdded), round2(devAdded),
      xpGain, Math.round(trustDelta * 100) / 100])).rows[0];
 
   const note = `${Math.round(hours * 60)} دقيقة`;
   if (Math.abs(cash - cashBefore) >= 1) {
     await c.query('insert into ledger(user_id,type,amount,balance_after,note) values($1,$2,$3,$4,$5)',
-      [uid, 'accrual', round2(cash - cashBefore), cash, note]);
+      [uid, 'accrual', round2(cash + tenderSpend - cashBefore), cash, note]);
   }
   if (interest >= 1) {
     await c.query('insert into ledger(user_id,type,amount,balance_after,note) values($1,$2,$3,$4,$5)',
@@ -707,6 +783,17 @@ async function buildState(c, uid, summary, ctx = {}) {
   const achRows = (await c.query('select code,unlocked_at from achievements where user_id=$1', [uid])).rows;
   const propRows = (await c.query('select * from proposals where user_id=$1 order by id desc limit 20', [uid])).rows;
   const ctRows = (await c.query('select * from contracts where user_id=$1 order by id desc limit 20', [uid])).rows;
+  // The open tender, with the rivals' best offer as it stands at this second.
+  const tRow = (await c.query("select * from tenders where user_id=$1 and status='open' order by id desc limit 1", [uid])).rows[0];
+  const tender = tRow ? {
+    id: Number(tRow.id), title: tRow.title, from_name: tRow.from_name, body: tRow.body,
+    per_hour: Number(tRow.per_hour), duration_hours: Number(tRow.duration_hours),
+    min_bid: Number(tRow.min_bid), increment: Number(tRow.increment),
+    rival_a: tRow.rival_a, rival_b: tRow.rival_b,
+    best: rivalBestBid(tRow, Date.now()), my_bid: tRow.my_bid === null ? null : Number(tRow.my_bid),
+    closes_at: tRow.closes_at,
+    seconds_left: Math.max(0, Math.round((new Date(tRow.closes_at).getTime() - Date.now()) / 1000))
+  } : null;
   const staffBy = {}, siteBy = {};
   staffRows.forEach(r => { (staffBy[r.company_id] ||= {})[r.role] = r.n; });
   siteRows.forEach(r => { (siteBy[r.company_id] ||= {})[r.kind] = r.n; });
@@ -788,6 +875,7 @@ async function buildState(c, uid, summary, ctx = {}) {
     net, companies: companiesOut, assets, econ, ledger,
     news: newsRows.map(r => ({ id: Number(r.id), kind: r.kind, tone: r.tone, title: r.title, body: r.body,
       read: !!r.read_at, at: r.created_at })),
+    tender,
     unread: newsRows.filter(r => !r.read_at).length,
     achievements: ACHIEVEMENTS.map(a => ({ code: a.code, name: a.name, desc: a.desc, xp: a.xp,
       unlocked: unlockedSet.has(a.code), at: (achRows.find(r => r.code === a.code) || {}).unlocked_at || null })),
@@ -1563,6 +1651,20 @@ app.post('/api/proposal/:id', auth, act(async (c, u, b, req) => {
 
 // The 3D view is opt-in and lives in settings, but it is stored on the account
 // so it follows the player across devices. It changes nothing about the game.
+app.post('/api/tender/:id/bid', auth, act(async (c, u, b, req) => {
+  const t = (await c.query("select * from tenders where id=$1 and user_id=$2 and status='open' for update", [Number(req.params.id), u.id])).rows[0];
+  if (!t) throw E(404, 'المزاد مش موجود أو قفل خلاص');
+  if (new Date(t.closes_at) <= new Date()) throw E(409, 'المزاد قفل خلاص');
+  const best = rivalBestBid(t, Date.now());
+  const minNext = best + Number(t.increment);
+  const amount = num(b.amount, 0, 1e12);
+  if (amount === null) throw E(400, 'اكتب مبلغ صحيح');
+  if (amount < minNext) throw E(409, `لازم تزايد ${minNext.toLocaleString('ar-EG')} على الأقل، لأن ${t.rival_a} واقف عند ${best.toLocaleString('ar-EG')}`);
+  if (amount > Number(u.cash)) throw E(402, 'الرصيد مش كفاية للمزايدة دي');
+  if (Number(t.my_bid || 0) >= amount) throw E(409, 'مزايدتك الحالية أعلى من كده');
+  await c.query('update tenders set my_bid=$1 where id=$2', [amount, t.id]);
+  return `مزايدتك بقت ${amount.toLocaleString('ar-EG')} جنيه. لو المزاد قفل وهي الأعلى، العقد ليك وإنت بتدفع المبلغ مرة واحدة بس.`;
+}));
 app.post('/api/mode', auth, act(async (c, u, b) => {
   const mode = b && b.mode === '3d' ? '3d' : b && b.mode === '2d' ? '2d' : null;
   if (!mode) throw E(400, 'وضع غير معروف');
