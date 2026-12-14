@@ -761,9 +761,23 @@ document.addEventListener('click', async e => {
     }
     case 'admload': try { ADM = await api('/api/admin/overview'); note = null; } catch (e) { note = { ok: false, t: e.message }; } return render();
     case 'admuser': {
+      // Only the fields the admin actually changed are sent, and the row's loaded
+      // values go with them: the server refuses the save if the account has moved
+      // since the panel was drawn, instead of writing stale numbers back over it.
+      const row = (ADM.users || []).find(u => Number(u.id) === Number(d.id)) || {};
       const g = f => { const el = document.querySelector(`[data-adm-u="${d.id}"][data-f="${f}"]`); return el ? Number(el.value) : undefined; };
+      const body = {}, changed = [];
+      for (const f of ['cash', 'xp', 'trust']) {
+        const v = g(f);
+        if (v === undefined || !Number.isFinite(v)) continue;
+        if (Math.abs(Number(row[f]) - v) < 0.005) continue;
+        body[f] = v; changed.push(`${f}: ${row[f]} → ${v}`);
+      }
+      if (!changed.length) { note = { ok: true, t: 'مفيش حاجة اتغيرت' }; return render(); }
+      if (!confirm(`تعديل ${row.username}\n${changed.join('\n')}`)) return;
+      body.expect = { cash: Number(row.cash), xp: Number(row.xp), trust: Number(row.trust) };
       try {
-        await api(`/api/admin/user/${d.id}`, { cash: g('cash'), xp: g('xp'), trust: g('trust') });
+        await api(`/api/admin/user/${d.id}`, body);
         ADM = await api('/api/admin/overview'); note = { ok: true, t: 'اتحفظ' };
       } catch (e) { note = { ok: false, t: e.message }; }
       return render();

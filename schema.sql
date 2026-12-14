@@ -361,6 +361,23 @@ on conflict (sector,name) do nothing;
 alter table users add column if not exists market_prev jsonb;
 alter table users add column if not exists market_seen jsonb;
 
+-- Every privileged edit of a player's position leaves a record here. Without
+-- this, one save on the admin panel can rewrite cash, xp and trust with nothing
+-- in the game's own history to explain where the money came from.
+create table if not exists admin_edits (
+  id bigserial primary key,
+  admin_id int,
+  target_user_id int,
+  table_name text not null,
+  row_id int,
+  field text not null,
+  before_value text,
+  after_value text,
+  note text,
+  created_at timestamptz not null default now()
+);
+create index if not exists admin_edits_target on admin_edits (target_user_id, id desc);
+
 -- messages from the contact form on the profile page. No readable address and
 -- no browser string: the address is only kept as a peppered hash, and only for
 -- the rate counter, which is swept after a day.

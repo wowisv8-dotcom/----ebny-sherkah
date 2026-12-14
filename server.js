@@ -1325,11 +1325,39 @@ app.post('/api/admin/user/:id', auth, adminOnly, async (req, res, next) => {
       put('display_name', v);
     }
     if (!sets.length) throw E(400, 'مفيش حاجة تتعدل');
-    vals.push(id);
-    const r = await pool.query(`update users set ${sets.join(',')} where id=$${vals.length}
-      returning id,username,display_name,cash,xp,trust,is_admin`, vals);
-    if (!r.rows[0]) throw E(404, 'المستخدم مش موجود');
-    res.json({ ok: true, user: r.rows[0] });
+    // The panel says what it thought the row held. If the account moved since the
+    // screen was drawn, the save is refused instead of silently writing the old
+    // numbers back over money the player earned in the meantime.
+    const expect = (b.expect && typeof b.expect === 'object') ? b.expect : {};
+    const adminId = req.realUid ?? req.uid;
+    const out = await tx(async c => {
+      const before = (await c.query('select id,username,cash,xp,trust,display_name from users where id=$1 for update', [id])).rows[0];
+      if (!before) throw E(404, 'المستخدم مش موجود');
+      for (const f of ['cash', 'xp', 'trust']) {
+        if (expect[f] === undefined || expect[f] === null) continue;
+        if (Math.abs(Number(expect[f]) - Number(before[f])) > 0.005) {
+          throw E(409, 'الحساب اتغير من ساعة ما فتحت الشاشة. حمّل تاني وشوف الأرقام الجديدة قبل ما تحفظ.');
+        }
+      }
+      vals.push(id);
+      const r = await c.query(`update users set ${sets.join(',')} where id=$${vals.length}
+        returning id,username,display_name,cash,xp,trust,is_admin`, vals);
+      const after = r.rows[0];
+      for (const f of ['cash', 'xp', 'trust', 'display_name']) {
+        if (String(before[f]) === String(after[f])) continue;
+        await c.query(`insert into admin_edits(admin_id,target_user_id,table_name,row_id,field,before_value,after_value,note)
+          values($1,$2,$3,$4,$5,$6,$7,$8)`,
+          [adminId, id, 'users', id, f, String(before[f]), String(after[f]), String(b.note || '').slice(0, 200) || null]);
+      }
+      // A cash change is money: it goes into the ledger too, so the player's own
+      // record can always explain the balance.
+      if (Math.abs(Number(before.cash) - Number(after.cash)) > 0.005) {
+        await c.query('insert into ledger(user_id,type,amount,balance_after,note) values($1,$2,$3,$4,$5)',
+          [id, 'admin_adjust', round2(Number(after.cash) - Number(before.cash)), Number(after.cash), 'تعديل من الإدارة']);
+      }
+      return after;
+    });
+    res.json({ ok: true, user: out });
   } catch (e) { next(e); }
 });
 
@@ -1351,10 +1379,22 @@ app.post('/api/admin/company/:id', auth, adminOnly, async (req, res, next) => {
     if (b.last_profit !== undefined) { const v = num(b.last_profit, -1e15, 1e15); if (v === null) throw E(400, 'ربح غير صحيح'); put('last_profit', v); }
     if (b.equity_sold !== undefined) { const v = num(b.equity_sold, 0, 100); if (v === null) throw E(400, 'حصة غير صحيحة'); put('equity_sold', v); }
     if (!sets.length) throw E(400, 'مفيش حاجة تتعدل');
-    vals.push(id);
-    const r = await pool.query(`update companies set ${sets.join(',')} where id=$${vals.length} returning *`, vals);
-    if (!r.rows[0]) throw E(404, 'الشركة مش موجودة');
-    res.json({ ok: true, company: r.rows[0] });
+    const adminId = req.realUid ?? req.uid;
+    const out = await tx(async c => {
+      const before = (await c.query('select * from companies where id=$1 for update', [id])).rows[0];
+      if (!before) throw E(404, 'الشركة مش موجودة');
+      vals.push(id);
+      const r = await c.query(`update companies set ${sets.join(',')} where id=$${vals.length} returning *`, vals);
+      const after = r.rows[0];
+      for (const f of ['name', 'sector', 'level', 'employees', 'value', 'invested', 'last_profit', 'equity_sold']) {
+        if (String(before[f]) === String(after[f])) continue;
+        await c.query(`insert into admin_edits(admin_id,target_user_id,table_name,row_id,field,before_value,after_value,note)
+          values($1,$2,$3,$4,$5,$6,$7,$8)`,
+          [adminId, after.user_id, 'companies', id, f, String(before[f]), String(after[f]), String(b.note || '').slice(0, 200) || null]);
+      }
+      return after;
+    });
+    res.json({ ok: true, company: out });
   } catch (e) { next(e); }
 });
 
