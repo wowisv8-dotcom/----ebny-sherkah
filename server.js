@@ -1,7 +1,7 @@
 'use strict';
 const express = require('express'), { Pool } = require('pg'), bcrypt = require('bcryptjs'),
   jwt = require('jsonwebtoken'), cookieParser = require('cookie-parser'), helmet = require('helmet'),
-  rateLimit = require('express-rate-limit'), fs = require('fs'), path = require('path');
+  rateLimit = require('express-rate-limit'), fs = require('fs'), path = require('path'), crypto = require('crypto');
 
 const PROD = process.env.NODE_ENV === 'production';
 const SECRET = process.env.JWT_SECRET;
@@ -1528,7 +1528,20 @@ app.post('/api/news/read', auth, act(async (c, u, b) => {
 // The contact form on the profile page. A stranger's only way in, so: the same
 // lengths the form declares, a reject on empty, and a per-address cap that
 // survives a restart because it is counted in the table itself.
-const contactKey = req => (String(req.headers['x-forwarded-for'] || '').split(',')[0].trim() || req.ip || 'unknown');
+// The contact form on the profile page. A stranger's only way in, so: the same
+// lengths the form declares, a reject on empty, and a per-address cap.
+//
+// The address is only ever kept as a peppered hash, and only for the counter:
+// the readable address is never stored, and the hash is swept after a day.
+// Which address: the last hop of X-Forwarded-For, not the first. A visitor can
+// put anything at the front of that header; the nearest proxy appends the
+// address it actually saw the connection come from, so the last entry is the
+// one the platform vouches for.
+const contactKey = req => {
+  const hops = String(req.headers['x-forwarded-for'] || '').split(',').map(x => x.trim()).filter(Boolean);
+  return (hops.length ? hops[hops.length - 1] : (req.ip || 'unknown'));
+};
+const contactHash = addr => crypto.createHmac('sha256', SECRET).update(String(addr)).digest('hex').slice(0, 32);
 const contactLimiter = rateLimit({
   windowMs: 10 * 60 * 1000, max: 30, standardHeaders: true, legacyHeaders: false,
   keyGenerator: contactKey,
@@ -1543,13 +1556,22 @@ app.post('/api/contact', contactLimiter, async (req, res, next) => {
     if (!message) throw E(400, 'اكتب رسالتك الأول.');
     if (sender.length > 60) throw E(400, 'الاسم أطول من ٦٠ حرف.');
     if (message.length > 1000) throw E(400, 'الرسالة أطول من ١٠٠٠ حرف.');
-    const ip = contactKey(req);
+    const hash = contactHash(contactKey(req));
     const recent = (await pool.query(
-      "select count(*)::int n from contact_messages where ip=$1 and created_at > now() - interval '1 hour'", [ip])).rows[0].n;
+      "select count(*)::int n from contact_messages where ip_hash=$1 and created_at > now() - interval '1 hour'", [hash])).rows[0].n;
     if (recent >= 5) throw E(429, 'بعتنالنا كتير في وقت قصير. جرّب تاني بعد شوية.');
-    await pool.query('insert into contact_messages(sender,message,ip,user_agent,page) values($1,$2,$3,$4,$5)',
-      [sender.slice(0, 60), message.slice(0, 1000), ip, String(req.headers['user-agent'] || '').slice(0, 300), '/profile']);
+    // the counter only looks back an hour, so a day-old hash has no use at all
+    await pool.query("update contact_messages set ip_hash=null where ip_hash is not null and created_at < now() - interval '24 hours'");
+    await pool.query('insert into contact_messages(sender,message,ip_hash,page) values($1,$2,$3,$4)',
+      [sender.slice(0, 60), message.slice(0, 1000), hash, '/profile']);
     res.json({ ok: true });
+  } catch (e) { next(e); }
+});
+
+app.post('/api/admin/message/:id/delete', auth, adminOnly, async (req, res, next) => {
+  try {
+    const n = (await pool.query('delete from contact_messages where id=$1', [Number(req.params.id)])).rowCount;
+    res.json({ ok: n > 0 });
   } catch (e) { next(e); }
 });
 

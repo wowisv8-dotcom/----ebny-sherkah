@@ -568,7 +568,9 @@ function adminPanel() {
   const msgs = ADM.messages || [];
   const msgList = msgs.length ? msgs.map(m => `<div class="card">
     <div class="row"><b>${esc(m.sender)}</b><span class="mut">${new Date(m.created_at).toLocaleString('ar-EG')}</span></div>
-    <div>${esc(m.message)}</div></div>`).join('') : '<div class="mut">مفيش رسايل لسه</div>';
+    <div>${esc(m.message)}</div>
+    <div class="row"><button class="sec" data-act="msgdel" data-id="${m.id}">امسح الرسالة</button></div></div>`).join('')
+    : '<div class="mut">مفيش رسايل لسه</div>';
   return `<div class="row"><h3 class="gold">الإدارة</h3><button class="sec" data-act="admload">تحديث</button></div>
   <div class="mut">كل مستخدم وكل شركة وكل رقم. التعديل هنا مباشر على قاعدة البيانات. الأرقام: دفتر ${t.ledger_rows ?? '—'} قيد، ${t.shark_sessions ?? '—'} جلسة شارك تانك، ${t.staff ?? '—'} موظف.</div>
   <div class="card"><h3>الاقتصاد</h3>
@@ -746,6 +748,14 @@ document.addEventListener('click', async e => {
         if (j.state) S = j.state;
         SD = await api('/api/shark/deals');
         note = { ok: true, t: j.msg };
+      } catch (e) { note = { ok: false, t: e.message }; }
+      return render();
+    }
+    case 'msgdel': {
+      try {
+        await api(`/api/admin/message/${Number(d.id)}/delete`, {});
+        ADM = await api('/api/admin/overview');
+        note = { ok: true, t: 'الرسالة اتمسحت' };
       } catch (e) { note = { ok: false, t: e.message }; }
       return render();
     }

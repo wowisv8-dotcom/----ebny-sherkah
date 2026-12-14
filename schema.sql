@@ -361,16 +361,16 @@ on conflict (sector,name) do nothing;
 alter table users add column if not exists market_prev jsonb;
 alter table users add column if not exists market_seen jsonb;
 
--- messages from the contact form on the profile page
+-- messages from the contact form on the profile page. No readable address and
+-- no browser string: the address is only kept as a peppered hash, and only for
+-- the rate counter, which is swept after a day.
 create table if not exists contact_messages (
   id serial primary key,
   sender text not null,
   message text not null,
-  ip text,
-  user_agent text,
+  ip_hash text,
   page text,
-  created_at timestamptz not null default now(),
-  read_at timestamptz
+  created_at timestamptz not null default now()
 );
 create index if not exists contact_messages_created_idx on contact_messages (created_at desc);
-create index if not exists contact_messages_ip_idx on contact_messages (ip, created_at desc);
+create index if not exists contact_messages_ip_idx on contact_messages (ip_hash, created_at desc);
