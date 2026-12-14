@@ -1408,8 +1408,22 @@ app.post('/api/admin/economy', auth, adminOnly, async (req, res, next) => {
     if (b.crisis_until !== undefined) put('crisis_until', b.crisis_until ? new Date(b.crisis_until) : null);
     if (!sets.length) throw E(400, 'مفيش حاجة تتعدل');
     sets.push('updated_at=now()');
-    const r = await pool.query(`update economy set ${sets.join(',')} where id=1 returning inflation,crisis_name,crisis_factor,crisis_until`, vals);
-    res.json({ ok: true, econ: r.rows[0] });
+    const adminId = req.realUid ?? req.uid;
+    // The economy is the world every player lives in, so a change to it is
+    // recorded like any other privileged edit: who, which field, before, after.
+    const out = await tx(async c => {
+      const before = (await c.query('select inflation,crisis_name,crisis_factor,crisis_until from economy where id=1 for update')).rows[0];
+      const r = await c.query(`update economy set ${sets.join(',')} where id=1 returning inflation,crisis_name,crisis_factor,crisis_until`, vals);
+      const after = r.rows[0];
+      for (const f of ['inflation', 'crisis_name', 'crisis_factor', 'crisis_until']) {
+        if (String(before[f]) === String(after[f])) continue;
+        await c.query(`insert into admin_edits(admin_id,target_user_id,table_name,row_id,field,before_value,after_value,note)
+          values($1,$2,$3,$4,$5,$6,$7,$8)`,
+          [adminId, null, 'economy', 1, f, String(before[f]), String(after[f]), String(b.note || '').slice(0, 200) || null]);
+      }
+      return after;
+    });
+    res.json({ ok: true, econ: out });
   } catch (e) { next(e); }
 });
 

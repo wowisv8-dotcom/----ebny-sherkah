@@ -4,6 +4,28 @@ const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': 
 const fmt = n => Math.round(Number(n)).toLocaleString('ar-EG');
 const uid = () => (crypto.randomUUID ? crypto.randomUUID() : String(Date.now()) + Math.random());
 let S = null, tab = 'home', note = null, mode = 'login', manageId = null;
+// The four crises the server can run. The admin picks one and a duration; the
+// factor comes with it, so "the economy" is a thing he can actually switch on.
+const CRISIS_LIST = [
+  { name: 'ركود اقتصادي', f: 0.7 },
+  { name: 'ارتفاع أسعار الطاقة', f: 0.8 },
+  { name: 'أزمة عقارات', f: 0.85 },
+  { name: 'نقص موارد', f: 0.75 }
+];
+// A phone keyboard in Arabic types ١٫٥, not 1.5. Read arabic digits, the arabic
+// decimal separator and a comma as the decimal point. Two decimal points means
+// he meant something else, so say the number is wrong instead of guessing.
+const numAr = v => {
+  if (v === undefined || v === null) return undefined;
+  const s = String(v).trim()
+    .replace(/[٠-٩]/g, d => String('٠١٢٣٤٥٦٧٨٩'.indexOf(d)))
+    .replace(/[۰-۹]/g, d => String('۰۱۲۳۴۵۶۷۸۹'.indexOf(d)))
+    .replace(/[٫,]/g, '.').replace(/[\s٬]/g, '').replace(/[^0-9.\-]/g, '');
+  if (!s || s === '.' || s === '-') return undefined;
+  if ((s.match(/\./g) || []).length > 1) return undefined;
+  const n = Number(s);
+  return Number.isFinite(n) ? n : undefined;
+};
 let q3d = localStorage.getItem('ebny3d.q') || (/Android|iPhone|iPad|Mobile/i.test(navigator.userAgent) ? 'low' : 'medium');
 let nearCo = null;
 let tod3d = localStorage.getItem('ebny3d.tod') || 'day';
@@ -574,10 +596,14 @@ function adminPanel() {
   return `<div class="row"><h3 class="gold">الإدارة</h3><button class="sec" data-act="admload">تحديث</button></div>
   <div class="mut">كل مستخدم وكل شركة وكل رقم. التعديل هنا مباشر على قاعدة البيانات. الأرقام: دفتر ${t.ledger_rows ?? '—'} قيد، ${t.shark_sessions ?? '—'} جلسة شارك تانك، ${t.staff ?? '—'} موظف.</div>
   <div class="card"><h3>الاقتصاد</h3>
-    <div class="row"><span>تضخم</span><input type="number" step="any" data-adm-e data-f="inflation" value="${ADM.econ ? ADM.econ.inflation : ''}">
-    <span>معامل أزمة</span><input type="number" step="any" data-adm-e data-f="crisis_factor" value="${ADM.econ ? ADM.econ.crisis_factor : ''}"></div>
-    <div class="mut">${ADM.econ && ADM.econ.crisis_name ? esc(ADM.econ.crisis_name) : 'مفيش أزمة شغالة'}</div>
-    <button data-act="admecon">حفظ الاقتصاد</button></div>
+    <div class="mut">التضخم بيضرب مصاريفك (إيجار ومرتبات ومعيشة)، مش إيرادك. ومعامل الأزمة مش بيتحسب غير وقت ما في أزمة شغالة.</div>
+    <div class="row"><span>تضخم ٠.٥ - ٣</span><input type="text" inputmode="decimal" data-adm-e data-f="inflation" value="${ADM.econ ? ADM.econ.inflation : ''}"></div>
+    <div class="row"><span>معامل أزمة ٠.٣ - ١.٢</span><input type="text" inputmode="decimal" data-adm-e data-f="crisis_factor" value="${ADM.econ ? ADM.econ.crisis_factor : ''}"></div>
+    <button data-act="admecon">حفظ الأرقام</button>
+    <div class="mut">${ADM.econ && ADM.econ.crisis_name ? `أزمة شغالة: ${esc(ADM.econ.crisis_name)}${ADM.econ.crisis_until ? ' لحد ' + new Date(ADM.econ.crisis_until).toLocaleString('ar-EG') : ''}` : 'مفيش أزمة شغالة دلوقتي'}</div>
+    <div class="row"><span>أزمة</span><select data-adm-crisis>${CRISIS_LIST.map(c => `<option${ADM.econ && ADM.econ.crisis_name === c.name ? ' selected' : ''}>${esc(c.name)}</option>`).join('')}</select>
+      <span>ساعات</span><input type="text" inputmode="numeric" data-adm-hours value="6"></div>
+    <div class="row"><button data-act="admcrisis">ابدأ الأزمة</button><button class="sec" data-act="admcrisisend">أنهي الأزمة</button></div></div>
   <h3 class="gold">رسايل الموقع (${msgs.length})</h3>
   <div class="mut">اللي حد بعته من فورم التواصل في صفحة البروفايل، الأحدث الأول.</div>
   ${msgList}
@@ -791,10 +817,34 @@ document.addEventListener('click', async e => {
       return render();
     }
     case 'admecon': {
-      const g = f => { const el = document.querySelector(`[data-adm-e][data-f="${f}"]`); return el ? Number(el.value) : undefined; };
+      const g = f => numAr((document.querySelector(`[data-adm-e][data-f="${f}"]`) || {}).value);
+      const infl = g('inflation'), cf = g('crisis_factor');
+      if (infl === undefined && cf === undefined) { note = { ok: false, t: 'اكتب رقم صحيح' }; return render(); }
+      if (infl !== undefined && (infl < 0.5 || infl > 3)) { note = { ok: false, t: 'التضخم لازم يكون من ٠.٥ لـ٣' }; return render(); }
+      if (cf !== undefined && (cf < 0.3 || cf > 1.2)) { note = { ok: false, t: 'معامل الأزمة لازم يكون من ٠.٣ لـ١.٢' }; return render(); }
+      const body = {};
+      if (infl !== undefined) body.inflation = infl;
+      if (cf !== undefined) body.crisis_factor = cf;
       try {
-        await api('/api/admin/economy', { inflation: g('inflation'), crisis_factor: g('crisis_factor') });
+        await api('/api/admin/economy', body);
         ADM = await api('/api/admin/overview'); note = { ok: true, t: 'اتحفظ' };
+      } catch (e) { note = { ok: false, t: e.message }; }
+      return render();
+    }
+    case 'admcrisis': {
+      const sel = document.querySelector('[data-adm-crisis]');
+      const c = CRISIS_LIST.find(x => x.name === (sel ? sel.value : '')) || CRISIS_LIST[0];
+      const hrs = Math.max(1, Math.min(72, numAr((document.querySelector('[data-adm-hours]') || {}).value) || 6));
+      try {
+        await api('/api/admin/economy', { crisis_name: c.name, crisis_factor: c.f, crisis_until: new Date(Date.now() + hrs * 3600000).toISOString() });
+        ADM = await api('/api/admin/overview'); note = { ok: true, t: `أزمة ${c.name} شغالة لمدة ${hrs} ساعة` };
+      } catch (e) { note = { ok: false, t: e.message }; }
+      return render();
+    }
+    case 'admcrisisend': {
+      try {
+        await api('/api/admin/economy', { crisis_name: null, crisis_factor: 1, crisis_until: null });
+        ADM = await api('/api/admin/overview'); note = { ok: true, t: 'الأزمة اتلغت' };
       } catch (e) { note = { ok: false, t: e.message }; }
       return render();
     }
