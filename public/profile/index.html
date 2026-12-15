@@ -3,20 +3,28 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <title>حسن السيد | ملفي الشخصي</title>
-    <meta name="theme-color" content="#2f5bea" />
+    <title>HASSAN EL-SAYED</title>
+    <meta name="theme-color" content="#07070a" />
+    <meta name="description" content="HASSAN EL-SAYED — بروفايل حسن السيد: مبرمج صغير وأفكار كبيرة. مشاريع حقيقية، وألعاب تقدر تجربها." />
+    <meta property="og:site_name" content="HASSAN EL-SAYED" />
+    <meta property="og:title" content="HASSAN EL-SAYED" />
+    <meta property="og:description" content="بروفايل حسن السيد: مبرمج صغير وأفكار كبيرة. مشاريع حقيقية، وألعاب تقدر تجربها." />
+    <meta property="og:type" content="profile" />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link
-      href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700;800;900&display=swap"
+      href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700;800;900&family=Poppins:wght@500;600;700;800&family=Great+Vibes&family=Inter:wght@400;500;600;700&display=swap"
       rel="stylesheet"
     />
-    <link rel="stylesheet" href="style.css" />
-    <script defer src="script.js"></script>
+    <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%23e2102c'/%3E%3Ctext x='32' y='45' font-family='Poppins,Arial' font-size='36' font-weight='800' fill='%23fff' text-anchor='middle'%3EH%3C/text%3E%3C/svg%3E" />
+    <link rel="stylesheet" href="styles.css" />
+    <script defer src="i18n.js"></script>
+    <script defer src="art.js"></script>
+    <script defer src="app.js"></script>
     <script defer src="intro.js"></script>
     <noscript>
       <style>
-        #intro {
-          display: none !important;
-        }
+        #intro { display: none !important; }
       </style>
     </noscript>
   </head>
@@ -25,178 +33,231 @@
       <div id="stage">
         <div class="grid" aria-hidden="true"></div>
         <canvas id="cv" aria-hidden="true"></canvas>
-        <button class="skip" id="skip" type="button">
+        <button class="skip" id="skip" type="button" data-i18n="intro.skip">
           تخطّى ← شوف البروفايل
         </button>
         <div class="intro-reveal" id="rv">
-          <div class="kicker">أهلاً بيك في عالمي</div>
-          <h1>أنا <em>حسن السيد</em></h1>
-          <div class="sub">مبرمج صغير، وأفكار كبيرة<span>!</span></div>
+          <div class="kicker" data-i18n="intro.kicker">أهلاً بيك في عالمي</div>
+          <h1><span data-i18n="intro.h1pre">أنا</span> <em data-i18n="intro.name">حسن السيد</em></h1>
+          <div class="sub" data-i18n="intro.sub">مبرمج صغير، وأفكار كبيرة!</div>
           <div class="rule" id="rule"></div>
-          <p class="bio">
+          <p class="bio" data-i18n="intro.bio">
             طالب في سنة ٦ ابتدائي، بحب البرمجة وألعاب التفكير. هنا بحوّل أفكاري
             لألعاب وتجارب تقدر تجرّبها بنفسك.
           </p>
-          <div class="hint">دوس «تخطّى» في أي وقت تدخل على طول</div>
+          <div class="hint" data-i18n="intro.hint">دوس «تخطّى» في أي وقت تدخل على طول</div>
         </div>
       </div>
     </div>
 
-    <div class="wrap">
-      <header>
-        <div class="bar">
-          <a class="brand" href="#home"><i dir="ltr">&lt;/&gt;</i> حسن السيد</a>
-          <button class="theme" aria-label="تفعيل الوضع الداكن" aria-pressed="false">☾</button>
-        </div>
-        <nav class="links" aria-label="أقسام الصفحة">
-          <a href="#about">عن حسن</a>
-          <a href="#skills">مهاراتي</a>
-          <a href="#projects">مشاريعي</a>
-          <a href="#contact">تواصل</a>
-        </nav>
-      </header>
+    <header class="top">
+      <a class="brand" href="#home" aria-label="HASSAN EL-SAYED">
+        <span class="mono" dir="ltr" aria-hidden="true">H</span>
+        <span class="word" dir="ltr">HASSAN EL-SAYED</span>
+      </a>
+      <nav class="links" id="nav" aria-label="أقسام الصفحة">
+        <a href="#home" data-i18n="nav.home">الرئيسية</a>
+        <a href="#about" data-i18n="nav.about">عني</a>
+        <a href="#skills" data-i18n="nav.skills">مهاراتي</a>
+        <a href="#projects" data-i18n="nav.projects">مشاريعي</a>
+        <a href="#contact" data-i18n="nav.contact">تواصل</a>
+      </nav>
+      <div class="top-right">
+        <a class="talk" href="#contact">
+          <span data-i18n="nav.talk">كلمني</span>
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h13M12 5l7 7-7 7" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+        </a>
+        <button class="lang" id="langBtn" type="button" aria-label="Switch language / تغيير اللغة">
+          <span id="langLabel" dir="ltr">EN</span>
+        </button>
+        <button
+          class="burger"
+          id="burger"
+          type="button"
+          aria-expanded="false"
+          aria-controls="sheet"
+          data-i18n-aria="nav.menu"
+          aria-label="القائمة"
+        >
+          <span></span><span></span>
+        </button>
+      </div>
+    </header>
 
-      <main id="home">
-        <section class="hero">
-          <div class="bg-type" aria-hidden="true">PORTFOLIO</div>
-          <p class="badge"><b></b> أهلاً بيك في عالمي</p>
-          <h1>أنا <em>حسن السيد</em></h1>
-          <p class="sub">مبرمج صغير، وأفكار كبيرة<span>!</span></p>
-          <p class="lede">
-            طالب في سنة ٦ ابتدائي، بحب البرمجة وألعاب التفكير.<br />هنا بحوّل
-            أفكاري لألعاب وتجارب تقدر تجرّبها بنفسك.
-          </p>
-          <div class="stats">
-            <div class="stat"><b>٤</b><span>مشاريع</span></div>
-            <div class="stat"><b>٦</b><span>ابتدائي</span></div>
-            <div class="stat"><b>كود</b><span>بيبني بنفسه</span></div>
-          </div>
-          <div class="actions">
-            <a class="btn primary" href="#projects">شوف مشاريعي</a>
-            <a class="btn ghost" href="#contact">تواصل معايا</a>
-          </div>
-        </section>
-
-        <div class="ticker" aria-hidden="true">
-          <div class="ticker-track">
-            <span>أفكار · ألعاب · كود · تصميم · تجارب · أفكار · ألعاب · كود · تصميم · تجارب · </span>
-            <span>أفكار · ألعاب · كود · تصميم · تجارب · أفكار · ألعاب · كود · تصميم · تجارب · </span>
-          </div>
-        </div>
-
-        <section class="scene-panel" aria-label="عالم حسن">
-          <div class="scene">
-            <svg class="world" id="world" viewBox="0 0 480 310" aria-hidden="true"></svg>
-            <div class="portrait" role="img" aria-label="صورة حسن السيد">
-              <svg id="sprite" viewBox="0 0 24 25" aria-hidden="true"></svg>
-              <img src="p1.jpeg" alt="" id="avatar" />
-            </div>
-            <button class="magic" type="button">
-              <span aria-hidden="true">✦</span> جرّب سحر الكود
-            </button>
-            <span class="burst" aria-live="polite"></span>
-          </div>
-        </section>
-
-        <section class="feature">
-          <div class="txt">
-            <div class="k">مشروعي الكبير</div>
-            <h3>ابني شركة</h3>
-            <p>لعبة اقتصاد مصرية: تبدأ بـ٥٠ ألف جنيه، وتبني إمبراطورية.</p>
-            <a id="gameLink" href="#projects">العبها دلوقتي ←</a>
-          </div>
-          <div class="art" aria-hidden="true">
-            <svg viewBox="0 0 12 12" shape-rendering="crispEdges">
-              <rect width="12" height="12" fill="#0d1424" />
-              <rect x="1" y="7" width="3" height="4" fill="#245b43" />
-              <rect x="4.5" y="5" width="3" height="6" fill="#2f6d52" />
-              <rect x="8" y="8" width="3" height="3" fill="#245b43" />
-              <rect x="2" y="8" width="1" height="1" fill="#fff6dd" />
-              <rect x="5.5" y="6" width="1" height="1" fill="#fff6dd" />
-              <rect x="5.5" y="8" width="1" height="1" fill="#fff6dd" />
-              <rect x="9" y="9" width="1" height="1" fill="#fff6dd" />
-              <rect x="9.5" y="2" width=".8" height="4" fill="#242938" />
-              <rect x="10.3" y="2" width="1.2" height=".8" fill="#f4c65e" />
-            </svg>
-          </div>
-        </section>
-
-        <section id="about" class="section">
-          <div class="shead">
-            <span class="idx" aria-hidden="true">٠١</span>
-            <h2>مين هو حسن؟</h2>
-            <span class="note">حكايتي باختصار</span>
-          </div>
-          <div class="story">
-            <p>بصوا، أنا حسن، ولد عايش في القاهرة، وعندي 12 سنة.</p>
-            <p>من وأنا عندي 11 سنة، بدأت أفكر إزاي أقدر أعمل موقع إلكتروني خاص بيا، وأستفيد منه في التعلم وتنفيذ أفكاري، وإزاي أقدر أعمل حاجات كتير باستخدام التكنولوجيا.</p>
-            <p>بدأت رحلتي مع البرمجة من نفسي، وكنت بتعلم بمساعدة الذكاء الاصطناعي (AI)، أجرب وأكتشف وأتعلم حاجات جديدة.</p>
-            <p>وبعد كده بدأت أول خطوة تعليمية منظمة ليا من خلال كورس CURVO، وده ساعدني أبدأ أتعلم البرمجة بشكل أعمق وأطور من مهاراتي.</p>
-            <p>أنا لسه في بداية الطريق، لكن عندي طموح كبير إني أتعلم وأطور من نفسي، وأحوّل أفكارى لمشاريع حقيقية يشوفها الناس ويستخدموها.</p>
-            <p>ودي مجرد البداية، ولسه عندي أفكار كتير نفسي أنفذها! 🚀</p>
-          </div>
-        </section>
-
-        <section id="skills" class="section">
-          <div class="shead">
-            <span class="idx" aria-hidden="true">٠٢</span>
-            <h2>مهاراتي</h2>
-            <span class="note">اللي بتعلمه دلوقتي</span>
-          </div>
-          <div class="skills"></div>
-        </section>
-
-        <section id="projects" class="section">
-          <div class="shead">
-            <span class="idx" aria-hidden="true">٠٣</span>
-            <h2>مشاريعي</h2>
-            <span class="note">جرّبها بنفسك</span>
-          </div>
-          <div class="filters" aria-label="تصفية المشاريع">
-            <button data-filter="all" aria-pressed="true">الكل</button>
-            <button data-filter="game" aria-pressed="false">ألعاب وتفكير</button>
-            <button data-filter="web" aria-pressed="false">ويب</button>
-          </div>
-          <div class="projects"></div>
-        </section>
-
-        <section id="contact" class="section">
-          <div class="shead">
-            <span class="idx" aria-hidden="true">٠٤</span>
-            <h2>تواصل معايا</h2>
-            <span class="note">عندك فكرة؟ اكتبها</span>
-          </div>
-          <form novalidate>
-            <p>عندك فكرة لعبة؟ اكتبها هنا في صندوق الرسائل.</p>
-            <label
-              >اسمك<input
-                name="sender"
-                required
-                maxlength="60"
-                autocomplete="given-name"
-            /></label>
-            <label
-              >رسالتك<textarea
-                name="message"
-                rows="3"
-                required
-                maxlength="1000"
-              ></textarea>
-            </label>
-            <button class="btn primary">ابعت الرسالة</button>
-            <output role="status"></output>
-          </form>
-        </section>
-      </main>
-
-      <footer>
-        <span class="fname">حسن السيد</span>
-        <span class="fnote">صُنع بحب للكود <b dir="ltr">&lt;/&gt;</b> · القاهرة</span>
-      </footer>
+    <div class="sheet" id="sheet" hidden>
+      <nav class="sheet-links" aria-label="أقسام الصفحة">
+        <a href="#home"><i dir="ltr">01</i><b data-i18n="nav.home">الرئيسية</b></a>
+        <a href="#about"><i dir="ltr">02</i><b data-i18n="nav.about">عني</b></a>
+        <a href="#skills"><i dir="ltr">03</i><b data-i18n="nav.skills">مهاراتي</b></a>
+        <a href="#projects"><i dir="ltr">04</i><b data-i18n="nav.projects">مشاريعي</b></a>
+        <a href="#contact"><i dir="ltr">05</i><b data-i18n="nav.contact">تواصل</b></a>
+      </nav>
     </div>
 
+    <main>
+      <section id="home" class="hero">
+        <div class="hero-copy">
+          <p class="kicker reveal"><i class="dash" aria-hidden="true"></i><span data-i18n="hero.kicker">ده حسن السيد</span></p>
+          <h1 class="reveal"><span data-i18n="hero.name">حسن السيد</span><i class="dot" aria-hidden="true">.</i></h1>
+          <p class="sub reveal"><span data-i18n="hero.subA">مبرمج صغير،</span> <em data-i18n="hero.subB">وأفكار كبيرة!</em></p>
+          <p class="lede reveal" data-i18n="hero.lede">
+            في 6 ابتدائي وحاول كتير إنه ينجح بس فشل، بس ما يأسش، وأخيراً نجح وحب
+            يشارك نجاحه معاكم
+          </p>
+          <div class="cta reveal">
+            <a class="btn red" href="#projects">
+              <span data-i18n="hero.cta1">شوف شغلي</span>
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h13M12 5l7 7-7 7" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+            </a>
+            <button class="play" id="watchIntro" type="button">
+              <span class="ring" aria-hidden="true">
+                <svg viewBox="0 0 24 24"><path d="M9 6.5v11l9-5.5-9-5.5z" fill="currentColor"/></svg>
+              </span>
+              <span data-i18n="hero.watch">شوف الافتتاحية</span>
+            </button>
+          </div>
+          <ul class="stats reveal">
+            <li>
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 6l-5 6 5 6M16 6l5 6-5 6" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>
+              <b>4</b><span data-i18n="stats.projects">مشاريع</span>
+            </li>
+            <li>
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 19V9M10 19V5M16 19v-7M22 19H2" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>
+              <b>5</b><span data-i18n="stats.skills">مهارات</span>
+            </li>
+            <li>
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 4h8v5a4 4 0 0 1-8 0V4zM8 5H5v2a3 3 0 0 0 3 3M16 5h3v2a3 3 0 0 1-3 3M12 13v4M9 20h6" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg>
+              <b data-i18n="stats.dreams">طموح كبير</b>
+            </li>
+          </ul>
+        </div>
+        <div class="hero-media">
+          <div class="halo" aria-hidden="true"></div>
+          <span class="ghost-h" aria-hidden="true">H</span>
+          <figure class="portrait-frame">
+            <img
+              class="portrait"
+              src="portrait.webp"
+              width="679"
+              height="435"
+              alt="حسن السيد"
+              data-i18n-alt="hero.alt"
+            />
+            <span class="rim" aria-hidden="true"></span>
+          </figure>
+        </div>
+        <a class="scrollp" href="#about">
+          <span data-i18n="hero.scroll">انزل تحت</span>
+          <i aria-hidden="true"></i>
+        </a>
+      </section>
+
+      <section id="about" class="section">
+        <p class="kicker reveal"><i class="dash" aria-hidden="true"></i><span data-i18n="about.kicker">ABOUT ME</span></p>
+        <div class="about-grid">
+          <div class="about-copy">
+            <h2 class="reveal"><span data-i18n="about.q1">مين</span> <em data-i18n="about.q2">هو حسن؟</em></h2>
+            <div class="story" id="story"></div>
+            <p class="sign reveal" id="sign">حسن السيد</p>
+            <a class="btn ghost reveal" href="#skills">
+              <span data-i18n="about.more">اعرف أكتر</span>
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h13M12 5l7 7-7 7" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+            </a>
+          </div>
+          <div class="about-side">
+            <div class="code-card reveal" aria-hidden="true">
+              <div class="dots"><i></i><i></i><i></i></div>
+              <pre><code><span class="c1">const</span> hassan = {
+  <span class="c2">age</span>: <span class="c3">12</span>,
+  <span class="c2">city</span>: <span class="c4">"Cairo"</span>,
+  <span class="c2">builds</span>: [<span class="c4">"games"</span>, <span class="c4">"web"</span>],
+  <span class="c2">learning</span>: <span class="c5">true</span>
+};</code></pre>
+            </div>
+            <ul class="cards" id="aboutCards"></ul>
+          </div>
+        </div>
+      </section>
+
+      <section id="skills" class="section">
+        <p class="kicker reveal"><i class="dash" aria-hidden="true"></i><span data-i18n="skills.kicker">MY SKILLS</span></p>
+        <div class="skills-grid">
+          <div class="skills-intro">
+            <h2 class="reveal"><span data-i18n="skills.h1">مهارات</span> <span data-i18n="skills.h2">بتبني</span> <em data-i18n="skills.h3">المستقبل</em></h2>
+            <p class="note reveal" data-i18n="skills.note">بتعلم كل يوم وبطوّر نفسي خطوة بخطوة.</p>
+            <a class="btn ghost reveal" href="#projects">
+              <span data-i18n="skills.more">شوف الشغل</span>
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h13M12 5l7 7-7 7" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+            </a>
+          </div>
+          <div class="tiles reveal" id="skillTiles"></div>
+          <div class="ring-card reveal">
+            <div class="ring">
+              <svg viewBox="0 0 120 120" aria-hidden="true">
+                <circle cx="60" cy="60" r="52" class="ring-track" />
+                <circle cx="60" cy="60" r="52" class="ring-fill" id="ringFill" />
+              </svg>
+              <b id="ringValue">0%</b>
+            </div>
+            <span data-i18n="skills.ring">متوسط المهارات</span>
+          </div>
+        </div>
+      </section>
+
+      <section id="projects" class="section">
+        <p class="kicker reveal"><i class="dash" aria-hidden="true"></i><span data-i18n="projects.kicker">MY PROJECTS</span></p>
+        <h2 class="reveal"><span data-i18n="projects.h1">أحلى</span> <em data-i18n="projects.h2">مشاريعي</em></h2>
+        <p class="note reveal" data-i18n="projects.note">كل حاجة هنا اتعملت بإيدي، وتقدر تجرّبها بنفسك.</p>
+        <div class="ring-stage" id="ringStage">
+          <div class="proj-ring" id="rail"></div>
+        </div>
+        <div class="rail-nav">
+          <button type="button" class="arrow" id="prev" aria-label="السابق">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 6l-6 6 6 6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+          </button>
+          <button type="button" class="arrow" id="next" aria-label="التالي">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6l6 6-6 6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+          </button>
+        </div>
+        <div class="dots" id="dots" aria-hidden="true"></div>
+      </section>
+
+      <section id="contact" class="section contact">
+        <p class="kicker reveal"><i class="dash" aria-hidden="true"></i><span data-i18n="contact.kicker">LET'S TALK</span></p>
+        <div class="contact-grid">
+          <div>
+            <h2 class="reveal"><span data-i18n="contact.h1">عندك</span> <em data-i18n="contact.h2">فكرة؟</em></h2>
+            <p class="note reveal" data-i18n="contact.note">اكتبها هنا في صندوق الرسائل، وهقراها بنفسي.</p>
+          </div>
+          <form novalidate>
+            <label>
+              <span data-i18n="form.name">اسمك</span>
+              <input name="sender" required maxlength="60" autocomplete="given-name" />
+            </label>
+            <label>
+              <span data-i18n="form.message">رسالتك</span>
+              <textarea name="message" rows="3" required maxlength="1000"></textarea>
+            </label>
+            <button class="btn red" type="submit">
+              <span data-i18n="form.send">ابعت الرسالة</span>
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h13M12 5l7 7-7 7" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+            </button>
+            <output role="status"></output>
+          </form>
+        </div>
+      </section>
+    </main>
+
+    <footer class="foot">
+      <a class="brand small" href="#home">
+        <span class="mono" dir="ltr" aria-hidden="true">H</span>
+        <span class="word" dir="ltr">HASSAN EL-SAYED</span>
+      </a>
+      <span class="fnote"><span data-i18n="footer.line">صُنع بحب للكود</span> <b dir="ltr">&lt;/&gt;</b> · <span data-i18n="footer.city">القاهرة</span></span>
+    </footer>
+
     <dialog aria-labelledby="modal-title">
-      <button type="button" class="close" aria-label="إغلاق">×</button>
+      <button type="button" class="close" aria-label="إغلاق" data-i18n-aria="dialog.close">×</button>
       <h2 id="modal-title"></h2>
       <p class="details"></p>
       <div class="demo"></div>

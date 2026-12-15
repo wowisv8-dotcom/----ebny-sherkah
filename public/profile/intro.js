@@ -76,7 +76,7 @@
       const a = 1 - seg(t, T.flash, T.flash + 0.25);
       const g = ctx.createRadialGradient(0, cy, 0, 0, cy, 150 * DPR);
       g.addColorStop(0, `rgba(255,255,255,${0.95 * a})`);
-      g.addColorStop(0.35, `rgba(180,205,255,${0.6 * a})`);
+      g.addColorStop(0.35, `rgba(255,180,190,${0.6 * a})`);
       g.addColorStop(1, "rgba(255,255,255,0)");
       ctx.fillStyle = g;
       ctx.beginPath();
@@ -92,7 +92,7 @@
       if (!tp.vis) continue;
       ctx.beginPath();
       ctx.arc(tp.x, tp.y, Math.max(1, r * (1 - i / 10) * 0.55), 0, Math.PI * 2);
-      ctx.fillStyle = `rgba(47,91,234,${0.09 * (1 - i / 9) * (1 - openT)})`;
+      ctx.fillStyle = `rgba(226,17,46,${0.09 * (1 - i / 9) * (1 - openT)})`;
       ctx.fill();
     }
     const gap = openT * 44 * DPR;
@@ -105,10 +105,10 @@
       ctx.closePath();
       const g = ctx.createRadialGradient(-r * 0.3, -r * 0.3, r * 0.1, 0, 0, r);
       g.addColorStop(0, "rgba(255,255,255,.98)");
-      g.addColorStop(0.55, `rgba(120,160,255,${0.95 - openT * 0.45})`);
-      g.addColorStop(1, `rgba(47,91,234,${0.55 - openT * 0.35})`);
+      g.addColorStop(0.55, `rgba(255,120,135,${0.95 - openT * 0.45})`);
+      g.addColorStop(1, `rgba(226,17,46,${0.55 - openT * 0.35})`);
       ctx.fillStyle = g;
-      ctx.shadowColor = "rgba(47,91,234,.45)";
+      ctx.shadowColor = "rgba(226,17,46,.45)";
       ctx.shadowBlur = 24 * DPR * (1 - openT * 0.5);
       ctx.fill();
       ctx.restore();
@@ -118,7 +118,7 @@
       if (flash2 > 0) {
         const fg = ctx.createRadialGradient(p.x, p.y, 0, p.x, p.y, r * 3.2);
         fg.addColorStop(0, `rgba(255,255,255,${0.95 * flash2})`);
-        fg.addColorStop(0.45, `rgba(200,220,255,${0.55 * flash2})`);
+        fg.addColorStop(0.45, `rgba(255,200,205,${0.55 * flash2})`);
         fg.addColorStop(1, "rgba(255,255,255,0)");
         ctx.fillStyle = fg;
         ctx.beginPath();
@@ -129,7 +129,7 @@
       ctx.save();
       ctx.beginPath();
       ctx.arc(p.x, p.y, r + ring * 150 * DPR, 0, Math.PI * 2);
-      ctx.strokeStyle = `rgba(233,185,73,${(1 - ring) * 0.5})`;
+      ctx.strokeStyle = `rgba(255,255,255,${(1 - ring) * 0.5})`;
       ctx.lineWidth = (2.5 - ring * 2) * DPR;
       ctx.stroke();
       ctx.restore();
