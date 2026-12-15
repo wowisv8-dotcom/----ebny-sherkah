@@ -919,6 +919,18 @@ app.use(helmet({
 }));
 app.use(express.json({ limit: '20kb' }));
 app.use(cookieParser());
+// The profile has its own address. On that host the root is the page he shares,
+// so "/" goes straight to the profile; every other host keeps the company root
+// exactly as it was. Nothing else about the request is touched.
+const PROFILE_HOSTS = new Set(['hassan.int.yt']);
+app.use((req, res, next) => {
+  if (!PROFILE_HOSTS.has(String(req.hostname || '').toLowerCase())) return next();
+  if (req.path === '/' && (req.method === 'GET' || req.method === 'HEAD')) {
+    return res.redirect(302, '/profile/');
+  }
+  next();
+});
+
 app.use(express.static(path.join(__dirname, 'public')));
 const authLimiter = rateLimit({ windowMs: 15 * 60 * 1000, max: 30, standardHeaders: true, legacyHeaders: false });
 
