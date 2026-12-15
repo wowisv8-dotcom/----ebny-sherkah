@@ -58,7 +58,8 @@
 
       <main id="home">
         <section class="hero">
-          <span class="badge"><b></b> أهلاً بيك في عالمي!</span>
+          <div class="bg-type" aria-hidden="true">PORTFOLIO</div>
+          <p class="badge"><b></b> أهلاً بيك في عالمي</p>
           <h1>أنا <em>حسن السيد</em></h1>
           <p class="sub">مبرمج صغير، وأفكار كبيرة<span>!</span></p>
           <p class="lede">
@@ -75,6 +76,13 @@
             <a class="btn ghost" href="#contact">تواصل معايا</a>
           </div>
         </section>
+
+        <div class="ticker" aria-hidden="true">
+          <div class="ticker-track">
+            <span>أفكار · ألعاب · كود · تصميم · تجارب · أفكار · ألعاب · كود · تصميم · تجارب · </span>
+            <span>أفكار · ألعاب · كود · تصميم · تجارب · أفكار · ألعاب · كود · تصميم · تجارب · </span>
+          </div>
+        </div>
 
         <section class="scene-panel" aria-label="عالم حسن">
           <div class="scene">
@@ -115,8 +123,9 @@
 
         <section id="about" class="section">
           <div class="shead">
-            <h2>مين هو حسن؟ 👋</h2>
-            <span>حكايتي باختصار</span>
+            <span class="idx" aria-hidden="true">٠١</span>
+            <h2>مين هو حسن؟</h2>
+            <span class="note">حكايتي باختصار</span>
           </div>
           <div class="story">
             <p>بصوا، أنا حسن، ولد عايش في القاهرة، وعندي 12 سنة.</p>
@@ -130,16 +139,18 @@
 
         <section id="skills" class="section">
           <div class="shead">
+            <span class="idx" aria-hidden="true">٠٢</span>
             <h2>مهاراتي</h2>
-            <span>اللي بتعلمه دلوقتي</span>
+            <span class="note">اللي بتعلمه دلوقتي</span>
           </div>
           <div class="skills"></div>
         </section>
 
         <section id="projects" class="section">
           <div class="shead">
+            <span class="idx" aria-hidden="true">٠٣</span>
             <h2>مشاريعي</h2>
-            <span>جرّبها بنفسك</span>
+            <span class="note">جرّبها بنفسك</span>
           </div>
           <div class="filters" aria-label="تصفية المشاريع">
             <button data-filter="all" aria-pressed="true">الكل</button>
@@ -151,8 +162,9 @@
 
         <section id="contact" class="section">
           <div class="shead">
+            <span class="idx" aria-hidden="true">٠٤</span>
             <h2>تواصل معايا</h2>
-            <span>عندك فكرة؟ اكتبها</span>
+            <span class="note">عندك فكرة؟ اكتبها</span>
           </div>
           <form novalidate>
             <p>عندك فكرة لعبة؟ اكتبها هنا في صندوق الرسائل.</p>
@@ -178,7 +190,8 @@
       </main>
 
       <footer>
-        <span>صُنع بحب للكود <b dir="ltr">&lt;/&gt;</b> حسن السيد</span>
+        <span class="fname">حسن السيد</span>
+        <span class="fnote">صُنع بحب للكود <b dir="ltr">&lt;/&gt;</b> · القاهرة</span>
       </footer>
     </div>
 
