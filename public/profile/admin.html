@@ -1,0 +1,102 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>محتوى البروفايل | HASSAN EL-SAYED</title>
+    <meta name="robots" content="noindex" />
+    <link rel="stylesheet" href="styles.css" />
+    <style>
+      body { padding: 24px 18px 80px; }
+      .adm { max-width: 980px; margin: 0 auto; }
+      .adm h1 { font-size: 26px; margin: 0 0 6px; }
+      .adm p.note { color: var(--mut); font-size: 14px; margin: 0 0 22px; }
+      .adm h2 { font-size: 18px; margin: 34px 0 10px; }
+      .adm .row { border: 1px solid var(--line); border-radius: 14px; padding: 14px; margin-bottom: 12px; background: var(--panel); }
+      .adm label { display: block; font-size: 12px; color: var(--mut); margin: 8px 0 4px; }
+      .adm input, .adm textarea, .adm select {
+        width: 100%; font: inherit; font-size: 14px; color: var(--ink);
+        background: #0b0b11; border: 1px solid var(--line); border-radius: 9px; padding: 9px 10px;
+      }
+      .adm textarea { min-height: 68px; resize: vertical; }
+      .adm .grid2 { display: grid; gap: 10px; grid-template-columns: 1fr 1fr; }
+      .adm .grid3 { display: grid; gap: 10px; grid-template-columns: 1fr 1fr 1fr; }
+      .adm button {
+        font: inherit; font-size: 13px; font-weight: 800; color: #fff; background: var(--red);
+        border: 0; border-radius: 9px; padding: 10px 16px; cursor: pointer; margin-top: 12px;
+      }
+      .adm button.ghost { background: #1b1b23; color: var(--ink); }
+      .adm button.danger { background: #3a1015; color: #ffb3bd; }
+      .adm .status { font-size: 13px; color: var(--mut); margin-inline-start: 10px; }
+      .adm .hdr { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
+      .adm .k { font: 800 13px/1 var(--font-display); letter-spacing: .04em; color: var(--red-2); }
+      .adm .hidden { display: none; }
+      .adm .gate { border: 1px solid var(--line); border-radius: 14px; padding: 18px; background: var(--panel); }
+      .adm .gate a { color: var(--red-2); }
+    </style>
+  </head>
+  <body>
+    <div class="adm">
+      <div class="hdr">
+        <div>
+          <h1>محتوى البروفايل</h1>
+          <p class="note">
+            كل اللي هنا محفوظ في الداتابيز، والصفحة بتقراه على طول. عدّل واضغط حفظ،
+            وافتح البروفايل تشوف التغيير.
+          </p>
+        </div>
+        <a class="btn ghost" href="/profile/">افتح البروفايل</a>
+      </div>
+
+      <div id="gate" class="gate hidden">
+        لازم تكون مسجّل دخول كأدمن. <a href="/">سجّل دخول من هنا</a> وبعدين رجّع الصفحة دي.
+      </div>
+
+      <div id="editor" class="hidden">
+        <h2>المشاريع</h2>
+        <div id="projects"></div>
+        <div class="row">
+          <div class="k">مشروع جديد</div>
+          <div class="grid3">
+            <div><label>الاسم المختصر (إنجليزي)</label><input id="np-slug" placeholder="newgame" /></div>
+            <div><label>الترتيب</label><input id="np-order" type="number" value="9" /></div>
+            <div><label>الرسمة</label>
+              <select id="np-art">
+                <option value="city">مدينة</option>
+                <option value="calc">آلة حاسبة</option>
+                <option value="color">ألوان</option>
+                <option value="memory">كروت</option>
+              </select>
+            </div>
+          </div>
+          <div class="grid2">
+            <div><label>اللون</label><input id="np-color" value="#ccebd8" /></div>
+            <div><label>اللينك (لو بيفتح بره)</label><input id="np-url" placeholder="https://" /></div>
+          </div>
+          <div class="grid2">
+            <div><label>عربي: التاج</label><input id="np-tag-ar" /></div>
+            <div><label>English: tag</label><input id="np-tag-en" dir="ltr" /></div>
+          </div>
+          <div class="grid2">
+            <div><label>عربي: الاسم</label><input id="np-name-ar" /></div>
+            <div><label>English: name</label><input id="np-name-en" dir="ltr" /></div>
+          </div>
+          <div class="grid2">
+            <div><label>عربي: الوصف</label><textarea id="np-desc-ar"></textarea></div>
+            <div><label>English: description</label><textarea id="np-desc-en" dir="ltr"></textarea></div>
+          </div>
+          <button id="np-save">أضف المشروع</button>
+          <span class="status" id="np-status"></span>
+        </div>
+
+        <h2>الصور</h2>
+        <div id="media"></div>
+
+        <h2>النصوص</h2>
+        <p class="note">القيم اللي شكلها قائمة أو كائن بتتعدل كـ JSON.</p>
+        <div id="copy"></div>
+      </div>
+    </div>
+    <script src="admin.js"></script>
+  </body>
+</html>

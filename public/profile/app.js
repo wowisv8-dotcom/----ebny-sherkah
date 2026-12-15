@@ -4,12 +4,16 @@ const investmentGameUrl =
   "https://br-mute-heart-bddy68r8-ebny.compute.c-8.us-east-2.aws.neon.tech/";
 const t = (key, vars) => window.t(key, vars);
 
-const PROJECTS = [
+let PROJECTS = [
   { key: "ebny", color: "#ccebd8", art: cityArt(), external: true },
   { key: "calc", color: "#c0dbff", art: calcArt() },
   { key: "color", color: "#e0cdf4", art: paletteArt() },
   { key: "memory", color: "#ffe396", art: memoryArt() },
 ];
+
+// which illustration each stored project row uses, and which ones open a demo
+const ART_MAP = { city: cityArt, calc: calcArt, color: paletteArt, memory: memoryArt };
+const DEMO_KEYS = new Set(["calc", "color", "memory"]);
 
 const ARROW =
   '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h13M12 5l7 7-7 7" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>';
@@ -96,10 +100,11 @@ function renderSkills() {
 
 /* ---------------- projects rail ---------------- */
 function projectCard(def, index) {
-  const copy = window.I18N.t("projects")[def.key];
-  const card = document.createElement(def.external ? "a" : "button");
-  if (def.external) {
-    card.href = investmentGameUrl;
+  const copy = window.I18N.t("projects")[def.key] || { tag: "", name: def.key, desc: "" };
+  const link = def.external || !DEMO_KEYS.has(def.key);
+  const card = document.createElement(link ? "a" : "button");
+  if (link) {
+    card.href = def.url || investmentGameUrl;
     card.target = "_blank";
     card.rel = "noopener noreferrer";
   } else {
@@ -299,7 +304,7 @@ if (dialog) {
 
 function openProject(index) {
   const def = PROJECTS[index];
-  const copy = window.I18N.t("projects")[def.key];
+  const copy = window.I18N.t("projects")[def.key] || { name: def.key, desc: "" };
   clearTimeout(memoryTimer);
   document.getElementById("modal-title").textContent = copy.name;
   document.querySelector(".details").textContent = copy.desc;
@@ -539,7 +544,34 @@ function wireMenu() {
   });
 }
 
-document.addEventListener("DOMContentLoaded", () => {
+// Everything the page shows comes from /api/profile. If that call fails the
+// built-in copy and projects stay, so the page never ends up empty.
+async function loadProfile() {
+  try {
+    const response = await fetch("/api/profile", { headers: { accept: "application/json" } });
+    if (!response.ok) return;
+    const data = await response.json();
+    if (data.copy && window.I18N && window.I18N.load) window.I18N.load(data.copy);
+    if (Array.isArray(data.projects) && data.projects.length) {
+      PROJECTS = data.projects.map((row) => ({
+        key: row.slug,
+        color: row.color || "#ccebd8",
+        art: (ART_MAP[row.art] || cityArt)(),
+        external: !!row.external,
+        url: row.url || "",
+      }));
+    }
+    const portrait = data.media && data.media.portrait;
+    const img = document.querySelector(".hero-media img");
+    if (portrait && portrait.url && img) {
+      img.src = portrait.url;
+      img.alt = window.I18N.lang === "ar" ? portrait.alt_ar : portrait.alt_en;
+    }
+  } catch {}
+}
+
+document.addEventListener("DOMContentLoaded", async () => {
+  await loadProfile();
   window.__refresh();
   wireRail();
   wireNav();

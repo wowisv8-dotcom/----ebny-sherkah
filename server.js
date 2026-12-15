@@ -1731,6 +1731,108 @@ app.post('/api/admin/message/:id/delete', auth, adminOnly, async (req, res, next
   } catch (e) { next(e); }
 });
 
+// ---- profile content ------------------------------------------------------
+// The profile page reads its copy, its projects and its photo from Postgres,
+// so entries can be added or edited without touching the page code. The public
+// read returns only visible projects and is cheap to cache; every write is
+// behind the same admin gate as the rest of the panel.
+app.get('/api/profile', async (req, res, next) => {
+  try {
+    await app.ready();
+    const [copy, projects, media] = await Promise.all([
+      pool.query('select key,lang,value from profile_copy'),
+      pool.query('select slug,sort_order,url,art,color,external from profile_projects where visible order by sort_order, slug'),
+      pool.query('select key,url,alt_ar,alt_en from profile_media'),
+    ]);
+    const dict = { ar: {}, en: {} };
+    for (const r of copy.rows) (dict[r.lang] || (dict[r.lang] = {}))[r.key] = r.value;
+    const mediaOut = {};
+    for (const r of media.rows) mediaOut[r.key] = { url: r.url, alt_ar: r.alt_ar, alt_en: r.alt_en };
+    res.set('cache-control', 'public, max-age=30');
+    res.json({ copy: dict, projects: projects.rows, media: mediaOut });
+  } catch (e) { next(e); }
+});
+
+app.get('/api/admin/profile', auth, adminOnly, async (req, res, next) => {
+  try {
+    const [copy, projects, media] = await Promise.all([
+      pool.query('select key,lang,value,updated_at from profile_copy order by key,lang'),
+      pool.query('select slug,sort_order,url,art,color,external,visible from profile_projects order by sort_order, slug'),
+      pool.query('select key,url,alt_ar,alt_en from profile_media order by key'),
+    ]);
+    res.json({ copy: copy.rows, projects: projects.rows, media: media.rows });
+  } catch (e) { next(e); }
+});
+
+app.post('/api/admin/profile/copy', auth, adminOnly, async (req, res, next) => {
+  try {
+    const b = req.body || {};
+    const key = String(b.key || '').trim();
+    const lang = b.lang === 'en' ? 'en' : 'ar';
+    if (!key) throw E(400, 'مفتاح ناقص');
+    const raw = JSON.stringify(b.value === undefined ? '' : b.value);
+    if (raw.length > 8000) throw E(400, 'النص طويل أوي');
+    await pool.query(`insert into profile_copy(key,lang,value) values($1,$2,$3::jsonb)
+      on conflict (key,lang) do update set value=excluded.value, updated_at=now()`, [key, lang, raw]);
+    res.json({ ok: true });
+  } catch (e) { next(e); }
+});
+
+app.post('/api/admin/profile/project', auth, adminOnly, async (req, res, next) => {
+  try {
+    const b = req.body || {};
+    const slug = String(b.slug || '').trim().toLowerCase();
+    if (!/^[a-z0-9_-]{2,24}$/.test(slug)) throw E(400, 'الاسم المختصر: حروف إنجليزي صغيرة وأرقام، من ٢ لـ ٢٤');
+    await pool.query(`insert into profile_projects(slug,sort_order,url,art,color,external,visible)
+      values($1,$2,$3,$4,$5,$6,$7)
+      on conflict (slug) do update set sort_order=excluded.sort_order, url=excluded.url, art=excluded.art,
+        color=excluded.color, external=excluded.external, visible=excluded.visible, updated_at=now()`,
+      [slug, Number(b.sort_order) || 0, String(b.url || '').slice(0, 400), String(b.art || 'city'),
+       String(b.color || '#ccebd8'), !!b.external, b.visible !== false]);
+    // the words on the card live in the projects copy object, one per language
+    for (const lang of ['ar', 'en']) {
+      const text = b[lang] || {};
+      const cur = await pool.query('select value from profile_copy where key=$1 and lang=$2', ['projects', lang]);
+      const obj = (cur.rows[0] && cur.rows[0].value) || {};
+      obj[slug] = { tag: String(text.tag || ''), name: String(text.name || ''), desc: String(text.desc || '') };
+      await pool.query(`insert into profile_copy(key,lang,value) values($1,$2,$3::jsonb)
+        on conflict (key,lang) do update set value=excluded.value, updated_at=now()`, ['projects', lang, JSON.stringify(obj)]);
+    }
+    res.json({ ok: true, slug });
+  } catch (e) { next(e); }
+});
+
+app.post('/api/admin/profile/project/delete', auth, adminOnly, async (req, res, next) => {
+  try {
+    const slug = String((req.body || {}).slug || '').trim().toLowerCase();
+    if (!slug) throw E(400, 'مشروع غير معروف');
+    const n = (await pool.query('delete from profile_projects where slug=$1', [slug])).rowCount;
+    for (const lang of ['ar', 'en']) {
+      const cur = await pool.query('select value from profile_copy where key=$1 and lang=$2', ['projects', lang]);
+      if (!cur.rows[0]) continue;
+      const obj = cur.rows[0].value || {};
+      delete obj[slug];
+      await pool.query('update profile_copy set value=$3::jsonb, updated_at=now() where key=$1 and lang=$2',
+        ['projects', lang, JSON.stringify(obj)]);
+    }
+    res.json({ ok: n > 0 });
+  } catch (e) { next(e); }
+});
+
+app.post('/api/admin/profile/media', auth, adminOnly, async (req, res, next) => {
+  try {
+    const b = req.body || {};
+    const key = String(b.key || '').trim() || 'portrait';
+    if (!/^[a-z0-9_-]{2,24}$/.test(key)) throw E(400, 'مفتاح غير صالح');
+    const url = String(b.url || '').trim();
+    if (!/^(https?:\/\/|\/|[\w.-]+\.(webp|jpg|jpeg|png|avif))/i.test(url)) throw E(400, 'لينك الصورة مش صالح');
+    await pool.query(`insert into profile_media(key,url,alt_ar,alt_en) values($1,$2,$3,$4)
+      on conflict (key) do update set url=excluded.url, alt_ar=excluded.alt_ar, alt_en=excluded.alt_en, updated_at=now()`,
+      [key, url.slice(0, 400), String(b.alt_ar || '').slice(0, 120), String(b.alt_en || '').slice(0, 120)]);
+    res.json({ ok: true });
+  } catch (e) { next(e); }
+});
+
 app.use((req, res) => res.status(404).json({ error: 'مش موجود' }));
 app.use((e, req, res, next) => {
   if (!e.status) console.error(e);

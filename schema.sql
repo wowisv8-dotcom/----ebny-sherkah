@@ -418,3 +418,188 @@ create table if not exists contact_messages (
 );
 create index if not exists contact_messages_created_idx on contact_messages (created_at desc);
 create index if not exists contact_messages_ip_idx on contact_messages (ip_hash, created_at desc);
+-- Profile content: the page reads its copy, projects and photos from these
+-- tables instead of the files. Seeded once from the site as it was built,
+-- so every statement is insert-if-missing and never overwrites an edit.
+
+create table if not exists profile_copy(
+  key text not null,
+  lang text not null,
+  value jsonb not null,
+  updated_at timestamptz not null default now(),
+  primary key (key, lang)
+);
+create table if not exists profile_projects(
+  id serial primary key,
+  slug text unique not null,
+  sort_order int not null default 0,
+  url text not null default '',
+  art text not null default 'city',
+  color text not null default '#ccebd8',
+  external boolean not null default false,
+  visible boolean not null default true,
+  updated_at timestamptz not null default now()
+);
+create table if not exists profile_media(
+  key text primary key,
+  url text not null,
+  alt_ar text not null default '',
+  alt_en text not null default '',
+  updated_at timestamptz not null default now()
+);
+
+insert into profile_copy(key,lang,value) values ('title','ar','"HASSAN EL-SAYED"'::jsonb) on conflict (key,lang) do nothing;
+insert into profile_copy(key,lang,value) values ('nav.home','ar','"الرئيسية"'::jsonb) on conflict (key,lang) do nothing;
+insert into profile_copy(key,lang,value) values ('nav.about','ar','"عني"'::jsonb) on conflict (key,lang) do nothing;
+insert into profile_copy(key,lang,value) values ('nav.skills','ar','"مهاراتي"'::jsonb) on conflict (key,lang) do nothing;
+insert into profile_copy(key,lang,value) values ('nav.projects','ar','"مشاريعي"'::jsonb) on conflict (key,lang) do nothing;
+insert into profile_copy(key,lang,value) values ('nav.contact','ar','"تواصل"'::jsonb) on conflict (key,lang) do nothing;
+insert into profile_copy(key,lang,value) values ('nav.talk','ar','"كلمني"'::jsonb) on conflict (key,lang) do nothing;
+insert into profile_copy(key,lang,value) values ('nav.menu','ar','"القائمة"'::jsonb) on conflict (key,lang) do nothing;
+insert into profile_copy(key,lang,value) values ('hero.kicker','ar','"ده حسن السيد"'::jsonb) on conflict (key,lang) do nothing;
+insert into profile_copy(key,lang,value) values ('hero.name','ar','"حسن السيد"'::jsonb) on conflict (key,lang) do nothing;
+insert into profile_copy(key,lang,value) values ('hero.subA','ar','"مبرمج صغير،"'::jsonb) on conflict (key,lang) do nothing;
+insert into profile_copy(key,lang,value) values ('hero.subB','ar','"وأفكار كبيرة!"'::jsonb) on conflict (key,lang) do nothing;
+insert into profile_copy(key,lang,value) values ('hero.lede','ar','"في 6 ابتدائي وحاول كتير إنه ينجح بس فشل، بس ما يأسش، وأخيراً نجح وحب يشارك نجاحه معاكم"'::jsonb) on conflict (key,lang) do nothing;
+insert into profile_copy(key,lang,value) values ('hero.cta1','ar','"شوف شغلي"'::jsonb) on conflict (key,lang) do nothing;
+insert into profile_copy(key,lang,value) values ('hero.watch','ar','"شوف الافتتاحية"'::jsonb) on conflict (key,lang) do nothing;
+insert into profile_copy(key,lang,value) values ('hero.scroll','ar','"انزل تحت"'::jsonb) on conflict (key,lang) do nothing;
+insert into profile_copy(key,lang,value) values ('hero.alt','ar','"حسن السيد"'::jsonb) on conflict (key,lang) do nothing;
+insert into profile_copy(key,lang,value) values ('stats.projects','ar','"مشاريع"'::jsonb) on conflict (key,lang) do nothing;
+insert into profile_copy(key,lang,value) values ('stats.skills','ar','"مهارات"'::jsonb) on conflict (key,lang) do nothing;
+insert into profile_copy(key,lang,value) values ('stats.dreams','ar','"طموح كبير"'::jsonb) on conflict (key,lang) do nothing;
+insert into profile_copy(key,lang,value) values ('about.kicker','ar','"عني"'::jsonb) on conflict (key,lang) do nothing;
+insert into profile_copy(key,lang,value) values ('about.q1','ar','"مين"'::jsonb) on conflict (key,lang) do nothing;
+insert into profile_copy(key,lang,value) values ('about.q2','ar','"هو حسن؟"'::jsonb) on conflict (key,lang) do nothing;
+insert into profile_copy(key,lang,value) values ('about.more','ar','"اعرف أكتر"'::jsonb) on conflict (key,lang) do nothing;
+insert into profile_copy(key,lang,value) values ('about','ar','["بصوا، أنا حسن، ولد عايش في القاهرة، وعندي 12 سنة.","من وأنا عندي 11 سنة، بدأت أفكر إزاي أقدر أعمل موقع إلكتروني خاص بيا، وأستفيد منه في التعلم وتنفيذ أفكاري، وإزاي أقدر أعمل حاجات كتير باستخدام التكنولوجيا.","بدأت رحلتي مع البرمجة من نفسي، وكنت بتعلم بمساعدة الذكاء الاصطناعي (AI)، أجرب وأكتشف وأتعلم حاجات جديدة.","وبعد كده بدأت أول خطوة تعليمية منظمة ليا من خلال كورس CURVO، وده ساعدني أبدأ أتعلم البرمجة بشكل أعمق وأطور من مهاراتي.","أنا لسه في بداية الطريق، لكن عندي طموح كبير إني أتعلم وأطور من نفسي، وأحوّل أفكارى لمشاريع حقيقية يشوفها الناس ويستخدموها.","ودي مجرد البداية، ولسه عندي أفكار كتير نفسي أنفذها! 🚀"]'::jsonb) on conflict (key,lang) do nothing;
+insert into profile_copy(key,lang,value) values ('aboutCards','ar','["برمجة وتطوير","أفكار وابتكار","طموح ونمو"]'::jsonb) on conflict (key,lang) do nothing;
+insert into profile_copy(key,lang,value) values ('skills.kicker','ar','"مهاراتي"'::jsonb) on conflict (key,lang) do nothing;
+insert into profile_copy(key,lang,value) values ('skills.h1','ar','"مهارات"'::jsonb) on conflict (key,lang) do nothing;
+insert into profile_copy(key,lang,value) values ('skills.h2','ar','"بتبني"'::jsonb) on conflict (key,lang) do nothing;
+insert into profile_copy(key,lang,value) values ('skills.h3','ar','"المستقبل"'::jsonb) on conflict (key,lang) do nothing;
+insert into profile_copy(key,lang,value) values ('skills.note','ar','"بتعلم كل يوم وبطوّر نفسي خطوة بخطوة."'::jsonb) on conflict (key,lang) do nothing;
+insert into profile_copy(key,lang,value) values ('skills.more','ar','"شوف الشغل"'::jsonb) on conflict (key,lang) do nothing;
+insert into profile_copy(key,lang,value) values ('skills.ring','ar','"متوسط المهارات"'::jsonb) on conflict (key,lang) do nothing;
+insert into profile_copy(key,lang,value) values ('skills','ar','[{"name":"HTML","level":82,"glyph":"</>","tint":"#e2453a"},{"name":"CSS","level":68,"glyph":"#","tint":"#3f7fd0"},{"name":"JavaScript","level":51,"glyph":"JS","tint":"#d9a520"},{"name":"Scratch","level":74,"glyph":"S","tint":"#e8823a"},{"name":"حل المشكلات","level":66,"glyph":"?","tint":"#8b5cf6"}]'::jsonb) on conflict (key,lang) do nothing;
+insert into profile_copy(key,lang,value) values ('projects.kicker','ar','"مشاريعي"'::jsonb) on conflict (key,lang) do nothing;
+insert into profile_copy(key,lang,value) values ('projects.h1','ar','"أحلى"'::jsonb) on conflict (key,lang) do nothing;
+insert into profile_copy(key,lang,value) values ('projects.h2','ar','"مشاريعي"'::jsonb) on conflict (key,lang) do nothing;
+insert into profile_copy(key,lang,value) values ('projects.note','ar','"كل حاجة هنا اتعملت بإيدي، وتقدر تجرّبها بنفسك."'::jsonb) on conflict (key,lang) do nothing;
+insert into profile_copy(key,lang,value) values ('projects','ar','{"calc":{"name":"تحدّي الحساب","tag":"ألعاب وتفكير","desc":"سباق صغير مع الأرقام. تقدر تحل المسألة؟"},"color":{"name":"معمل الألوان","tag":"ويب","desc":"جرّب ضغطة وشوف لون جديد يظهر قدامك."},"memory":{"name":"لعبة الذاكرة","tag":"ألعاب وتفكير","desc":"اقلب الكروت ودوّر على كل شكلين زي بعض."},"ebny":{"name":"ابني شركة – EBNY SHERKAH","tag":"استثمار ومحاكاة","desc":"افتح شركتك، خد قراراتك، وشوف مدينتك بتكبر كل يوم."}}'::jsonb) on conflict (key,lang) do nothing;
+insert into profile_copy(key,lang,value) values ('contact.kicker','ar','"كلمني"'::jsonb) on conflict (key,lang) do nothing;
+insert into profile_copy(key,lang,value) values ('contact.h1','ar','"عندك"'::jsonb) on conflict (key,lang) do nothing;
+insert into profile_copy(key,lang,value) values ('contact.h2','ar','"فكرة؟"'::jsonb) on conflict (key,lang) do nothing;
+insert into profile_copy(key,lang,value) values ('contact.note','ar','"اكتبها هنا في صندوق الرسائل، وهقراها بنفسي."'::jsonb) on conflict (key,lang) do nothing;
+insert into profile_copy(key,lang,value) values ('dialog.close','ar','"إغلاق"'::jsonb) on conflict (key,lang) do nothing;
+insert into profile_copy(key,lang,value) values ('demo.right','ar','"برافو! إجابة صح."'::jsonb) on conflict (key,lang) do nothing;
+insert into profile_copy(key,lang,value) values ('demo.wrong','ar','"قرّب شوية، جرّب تاني."'::jsonb) on conflict (key,lang) do nothing;
+insert into profile_copy(key,lang,value) values ('demo.newRound','ar','"مسألة جديدة"'::jsonb) on conflict (key,lang) do nothing;
+insert into profile_copy(key,lang,value) values ('demo.changeColor','ar','"غيّر اللون"'::jsonb) on conflict (key,lang) do nothing;
+insert into profile_copy(key,lang,value) values ('demo.foundPair','ar','"لقيت زوج!"'::jsonb) on conflict (key,lang) do nothing;
+insert into profile_copy(key,lang,value) values ('demo.foundAll','ar','"لقيت كل الأشكال!"'::jsonb) on conflict (key,lang) do nothing;
+insert into profile_copy(key,lang,value) values ('demo.playAgain','ar','"العب تاني"'::jsonb) on conflict (key,lang) do nothing;
+insert into profile_copy(key,lang,value) values ('demo.remember','ar','"حاول تفتكر مكانهم."'::jsonb) on conflict (key,lang) do nothing;
+insert into profile_copy(key,lang,value) values ('demo.flip','ar','"اقلب الكارت"'::jsonb) on conflict (key,lang) do nothing;
+insert into profile_copy(key,lang,value) values ('colors.violet','ar','"بنفسجي"'::jsonb) on conflict (key,lang) do nothing;
+insert into profile_copy(key,lang,value) values ('colors.blue','ar','"أزرق"'::jsonb) on conflict (key,lang) do nothing;
+insert into profile_copy(key,lang,value) values ('colors.yellow','ar','"أصفر"'::jsonb) on conflict (key,lang) do nothing;
+insert into profile_copy(key,lang,value) values ('colors.green','ar','"أخضر"'::jsonb) on conflict (key,lang) do nothing;
+insert into profile_copy(key,lang,value) values ('form.name','ar','"اسمك"'::jsonb) on conflict (key,lang) do nothing;
+insert into profile_copy(key,lang,value) values ('form.message','ar','"رسالتك"'::jsonb) on conflict (key,lang) do nothing;
+insert into profile_copy(key,lang,value) values ('form.send','ar','"ابعت الرسالة"'::jsonb) on conflict (key,lang) do nothing;
+insert into profile_copy(key,lang,value) values ('form.errName','ar','"اكتب اسمك الأول."'::jsonb) on conflict (key,lang) do nothing;
+insert into profile_copy(key,lang,value) values ('form.errMsg','ar','"اكتب رسالتك الأول."'::jsonb) on conflict (key,lang) do nothing;
+insert into profile_copy(key,lang,value) values ('form.sending','ar','"بيتبعت…"'::jsonb) on conflict (key,lang) do nothing;
+insert into profile_copy(key,lang,value) values ('form.ok','ar','"شكراً يا {name}! وصلت رسالتك."'::jsonb) on conflict (key,lang) do nothing;
+insert into profile_copy(key,lang,value) values ('form.fail','ar','"مش عارف أبعت الرسالة دلوقتي. جرّب تاني."'::jsonb) on conflict (key,lang) do nothing;
+insert into profile_copy(key,lang,value) values ('form.net','ar','"النت مش سامح دلوقتي. جرّب تاني."'::jsonb) on conflict (key,lang) do nothing;
+insert into profile_copy(key,lang,value) values ('footer.line','ar','"صُنع بحب للكود"'::jsonb) on conflict (key,lang) do nothing;
+insert into profile_copy(key,lang,value) values ('footer.city','ar','"القاهرة"'::jsonb) on conflict (key,lang) do nothing;
+insert into profile_copy(key,lang,value) values ('intro.skip','ar','"تخطّى ← شوف البروفايل"'::jsonb) on conflict (key,lang) do nothing;
+insert into profile_copy(key,lang,value) values ('intro.kicker','ar','"أهلاً بيك في عالمي"'::jsonb) on conflict (key,lang) do nothing;
+insert into profile_copy(key,lang,value) values ('intro.h1pre','ar','"أنا"'::jsonb) on conflict (key,lang) do nothing;
+insert into profile_copy(key,lang,value) values ('intro.name','ar','"حسن السيد"'::jsonb) on conflict (key,lang) do nothing;
+insert into profile_copy(key,lang,value) values ('intro.sub','ar','"مبرمج صغير، وأفكار كبيرة!"'::jsonb) on conflict (key,lang) do nothing;
+insert into profile_copy(key,lang,value) values ('intro.bio','ar','"طالب في سنة ٦ ابتدائي، بحب البرمجة وألعاب التفكير. هنا بحوّل أفكاري لألعاب وتجارب تقدر تجرّبها بنفسك."'::jsonb) on conflict (key,lang) do nothing;
+insert into profile_copy(key,lang,value) values ('intro.hint','ar','"دوس «تخطّى» في أي وقت تدخل على طول"'::jsonb) on conflict (key,lang) do nothing;
+insert into profile_copy(key,lang,value) values ('title','en','"HASSAN EL-SAYED"'::jsonb) on conflict (key,lang) do nothing;
+insert into profile_copy(key,lang,value) values ('nav.home','en','"Home"'::jsonb) on conflict (key,lang) do nothing;
+insert into profile_copy(key,lang,value) values ('nav.about','en','"About"'::jsonb) on conflict (key,lang) do nothing;
+insert into profile_copy(key,lang,value) values ('nav.skills','en','"Skills"'::jsonb) on conflict (key,lang) do nothing;
+insert into profile_copy(key,lang,value) values ('nav.projects','en','"Projects"'::jsonb) on conflict (key,lang) do nothing;
+insert into profile_copy(key,lang,value) values ('nav.contact','en','"Contact"'::jsonb) on conflict (key,lang) do nothing;
+insert into profile_copy(key,lang,value) values ('nav.talk','en','"Let''s Talk"'::jsonb) on conflict (key,lang) do nothing;
+insert into profile_copy(key,lang,value) values ('nav.menu','en','"Menu"'::jsonb) on conflict (key,lang) do nothing;
+insert into profile_copy(key,lang,value) values ('hero.kicker','en','"This is Hassan El-Sayed"'::jsonb) on conflict (key,lang) do nothing;
+insert into profile_copy(key,lang,value) values ('hero.name','en','"Hassan"'::jsonb) on conflict (key,lang) do nothing;
+insert into profile_copy(key,lang,value) values ('hero.subA','en','"A Young Developer &"'::jsonb) on conflict (key,lang) do nothing;
+insert into profile_copy(key,lang,value) values ('hero.subB','en','"Dreamer"'::jsonb) on conflict (key,lang) do nothing;
+insert into profile_copy(key,lang,value) values ('hero.lede','en','"In 6th grade he tried hard to pass but failed. He didn''t give up, and in the end he passed, and he wanted to share his success with you."'::jsonb) on conflict (key,lang) do nothing;
+insert into profile_copy(key,lang,value) values ('hero.cta1','en','"Explore My Work"'::jsonb) on conflict (key,lang) do nothing;
+insert into profile_copy(key,lang,value) values ('hero.watch','en','"Watch Intro"'::jsonb) on conflict (key,lang) do nothing;
+insert into profile_copy(key,lang,value) values ('hero.scroll','en','"Scroll Down"'::jsonb) on conflict (key,lang) do nothing;
+insert into profile_copy(key,lang,value) values ('hero.alt','en','"Hassan El-Sayed"'::jsonb) on conflict (key,lang) do nothing;
+insert into profile_copy(key,lang,value) values ('stats.projects','en','"Projects"'::jsonb) on conflict (key,lang) do nothing;
+insert into profile_copy(key,lang,value) values ('stats.skills','en','"Skills"'::jsonb) on conflict (key,lang) do nothing;
+insert into profile_copy(key,lang,value) values ('stats.dreams','en','"Big Dreams"'::jsonb) on conflict (key,lang) do nothing;
+insert into profile_copy(key,lang,value) values ('about.kicker','en','"About me"'::jsonb) on conflict (key,lang) do nothing;
+insert into profile_copy(key,lang,value) values ('about.q1','en','"Who"'::jsonb) on conflict (key,lang) do nothing;
+insert into profile_copy(key,lang,value) values ('about.q2','en','"Am I?"'::jsonb) on conflict (key,lang) do nothing;
+insert into profile_copy(key,lang,value) values ('about.more','en','"Learn More"'::jsonb) on conflict (key,lang) do nothing;
+insert into profile_copy(key,lang,value) values ('about','en','["Look, I''m Hassan, a kid living in Cairo, and I''m 12 years old.","When I was 11, I started thinking about how I could build a website of my own, use it to learn and to carry out my ideas, and how I could do a lot of things with technology.","I started my programming journey on my own, learning with help from AI, trying things out, discovering and learning new stuff.","Then I took my first organised learning step with the CURVO course, and that helped me start learning programming more deeply and improve my skills.","I''m still at the start of the road, but I have a big ambition to learn, improve myself, and turn my ideas into real projects that people see and use.","And this is just the beginning, I still have so many ideas I want to build! 🚀"]'::jsonb) on conflict (key,lang) do nothing;
+insert into profile_copy(key,lang,value) values ('aboutCards','en','["Coding & Development","Creativity & Innovation","Ambition & Growth"]'::jsonb) on conflict (key,lang) do nothing;
+insert into profile_copy(key,lang,value) values ('skills.kicker','en','"My skills"'::jsonb) on conflict (key,lang) do nothing;
+insert into profile_copy(key,lang,value) values ('skills.h1','en','"Skills"'::jsonb) on conflict (key,lang) do nothing;
+insert into profile_copy(key,lang,value) values ('skills.h2','en','"That Build the"'::jsonb) on conflict (key,lang) do nothing;
+insert into profile_copy(key,lang,value) values ('skills.h3','en','"Future"'::jsonb) on conflict (key,lang) do nothing;
+insert into profile_copy(key,lang,value) values ('skills.note','en','"I keep learning every day and improving step by step."'::jsonb) on conflict (key,lang) do nothing;
+insert into profile_copy(key,lang,value) values ('skills.more','en','"Explore More"'::jsonb) on conflict (key,lang) do nothing;
+insert into profile_copy(key,lang,value) values ('skills.ring','en','"Skills Progress"'::jsonb) on conflict (key,lang) do nothing;
+insert into profile_copy(key,lang,value) values ('skills','en','[{"name":"HTML","level":82,"glyph":"</>","tint":"#e2453a"},{"name":"CSS","level":68,"glyph":"#","tint":"#3f7fd0"},{"name":"JavaScript","level":51,"glyph":"JS","tint":"#d9a520"},{"name":"Scratch","level":74,"glyph":"S","tint":"#e8823a"},{"name":"Problem solving","level":66,"glyph":"?","tint":"#8b5cf6"}]'::jsonb) on conflict (key,lang) do nothing;
+insert into profile_copy(key,lang,value) values ('projects.kicker','en','"My projects"'::jsonb) on conflict (key,lang) do nothing;
+insert into profile_copy(key,lang,value) values ('projects.h1','en','"My Amazing"'::jsonb) on conflict (key,lang) do nothing;
+insert into profile_copy(key,lang,value) values ('projects.h2','en','"Projects"'::jsonb) on conflict (key,lang) do nothing;
+insert into profile_copy(key,lang,value) values ('projects.note','en','"Everything here is built by me, and you can try it yourself."'::jsonb) on conflict (key,lang) do nothing;
+insert into profile_copy(key,lang,value) values ('projects','en','{"calc":{"name":"Number Challenge","tag":"Games & thinking","desc":"A small race with numbers. Can you solve it?"},"color":{"name":"Color Lab","tag":"Web","desc":"One tap and a new color shows up in front of you."},"memory":{"name":"Memory Game","tag":"Games & thinking","desc":"Flip the cards and find every matching pair."},"ebny":{"name":"EBNY SHERKAH","tag":"Investment & simulation","desc":"Open your company, make your decisions, and watch your city grow every day."}}'::jsonb) on conflict (key,lang) do nothing;
+insert into profile_copy(key,lang,value) values ('contact.kicker','en','"Let''s talk"'::jsonb) on conflict (key,lang) do nothing;
+insert into profile_copy(key,lang,value) values ('contact.h1','en','"Got an"'::jsonb) on conflict (key,lang) do nothing;
+insert into profile_copy(key,lang,value) values ('contact.h2','en','"Idea?"'::jsonb) on conflict (key,lang) do nothing;
+insert into profile_copy(key,lang,value) values ('contact.note','en','"Write it in the message box and I''ll read it myself."'::jsonb) on conflict (key,lang) do nothing;
+insert into profile_copy(key,lang,value) values ('dialog.close','en','"Close"'::jsonb) on conflict (key,lang) do nothing;
+insert into profile_copy(key,lang,value) values ('demo.right','en','"Nice! That''s right."'::jsonb) on conflict (key,lang) do nothing;
+insert into profile_copy(key,lang,value) values ('demo.wrong','en','"Close. Try again."'::jsonb) on conflict (key,lang) do nothing;
+insert into profile_copy(key,lang,value) values ('demo.newRound','en','"New problem"'::jsonb) on conflict (key,lang) do nothing;
+insert into profile_copy(key,lang,value) values ('demo.changeColor','en','"Change color"'::jsonb) on conflict (key,lang) do nothing;
+insert into profile_copy(key,lang,value) values ('demo.foundPair','en','"You found a pair!"'::jsonb) on conflict (key,lang) do nothing;
+insert into profile_copy(key,lang,value) values ('demo.foundAll','en','"You found every pair!"'::jsonb) on conflict (key,lang) do nothing;
+insert into profile_copy(key,lang,value) values ('demo.playAgain','en','"Play again"'::jsonb) on conflict (key,lang) do nothing;
+insert into profile_copy(key,lang,value) values ('demo.remember','en','"Try to remember where they are."'::jsonb) on conflict (key,lang) do nothing;
+insert into profile_copy(key,lang,value) values ('demo.flip','en','"Flip card"'::jsonb) on conflict (key,lang) do nothing;
+insert into profile_copy(key,lang,value) values ('colors.violet','en','"Violet"'::jsonb) on conflict (key,lang) do nothing;
+insert into profile_copy(key,lang,value) values ('colors.blue','en','"Blue"'::jsonb) on conflict (key,lang) do nothing;
+insert into profile_copy(key,lang,value) values ('colors.yellow','en','"Yellow"'::jsonb) on conflict (key,lang) do nothing;
+insert into profile_copy(key,lang,value) values ('colors.green','en','"Green"'::jsonb) on conflict (key,lang) do nothing;
+insert into profile_copy(key,lang,value) values ('form.name','en','"Your name"'::jsonb) on conflict (key,lang) do nothing;
+insert into profile_copy(key,lang,value) values ('form.message','en','"Your message"'::jsonb) on conflict (key,lang) do nothing;
+insert into profile_copy(key,lang,value) values ('form.send','en','"Send message"'::jsonb) on conflict (key,lang) do nothing;
+insert into profile_copy(key,lang,value) values ('form.errName','en','"Type your name first."'::jsonb) on conflict (key,lang) do nothing;
+insert into profile_copy(key,lang,value) values ('form.errMsg','en','"Type your message first."'::jsonb) on conflict (key,lang) do nothing;
+insert into profile_copy(key,lang,value) values ('form.sending','en','"Sending…"'::jsonb) on conflict (key,lang) do nothing;
+insert into profile_copy(key,lang,value) values ('form.ok','en','"Thanks {name}! Your message arrived."'::jsonb) on conflict (key,lang) do nothing;
+insert into profile_copy(key,lang,value) values ('form.fail','en','"I can''t send the message right now. Try again."'::jsonb) on conflict (key,lang) do nothing;
+insert into profile_copy(key,lang,value) values ('form.net','en','"The connection isn''t cooperating. Try again."'::jsonb) on conflict (key,lang) do nothing;
+insert into profile_copy(key,lang,value) values ('footer.line','en','"Made with love for code"'::jsonb) on conflict (key,lang) do nothing;
+insert into profile_copy(key,lang,value) values ('footer.city','en','"Cairo"'::jsonb) on conflict (key,lang) do nothing;
+insert into profile_copy(key,lang,value) values ('intro.skip','en','"Skip → See the profile"'::jsonb) on conflict (key,lang) do nothing;
+insert into profile_copy(key,lang,value) values ('intro.kicker','en','"Welcome to my world"'::jsonb) on conflict (key,lang) do nothing;
+insert into profile_copy(key,lang,value) values ('intro.h1pre','en','"I''m"'::jsonb) on conflict (key,lang) do nothing;
+insert into profile_copy(key,lang,value) values ('intro.name','en','"Hassan"'::jsonb) on conflict (key,lang) do nothing;
+insert into profile_copy(key,lang,value) values ('intro.sub','en','"A Young Developer & Dreamer"'::jsonb) on conflict (key,lang) do nothing;
+insert into profile_copy(key,lang,value) values ('intro.bio','en','"A 6th-grade student who loves coding and thinking games. This is where I turn my ideas into games and experiments you can try yourself."'::jsonb) on conflict (key,lang) do nothing;
+insert into profile_copy(key,lang,value) values ('intro.hint','en','"Tap «Skip» any time to go straight in"'::jsonb) on conflict (key,lang) do nothing;
+insert into profile_projects(slug,sort_order,url,art,color,external) values ('ebny',0,'','city','#ccebd8',true) on conflict (slug) do nothing;
+insert into profile_projects(slug,sort_order,url,art,color,external) values ('calc',1,'','calc','#c0dbff',false) on conflict (slug) do nothing;
+insert into profile_projects(slug,sort_order,url,art,color,external) values ('color',2,'','color','#e0cdf4',false) on conflict (slug) do nothing;
+insert into profile_projects(slug,sort_order,url,art,color,external) values ('memory',3,'','memory','#ffe396',false) on conflict (slug) do nothing;
+insert into profile_media(key,url,alt_ar,alt_en) values ('portrait','portrait.webp','حسن السيد','Hassan El-Sayed') on conflict (key) do nothing;

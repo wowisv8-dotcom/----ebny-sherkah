@@ -270,6 +270,19 @@ const I18N = {
     if (label) label.textContent = this.lang === "ar" ? "EN" : "AR";
     if (typeof window.__refresh === "function") window.__refresh();
   },
+  // The database is the source of truth: merge what it returned over the
+  // built-in copy, so the page still renders if the request ever fails.
+  load(copy) {
+    if (!copy) return;
+    for (const lang of ["ar", "en"]) {
+      const src = copy[lang];
+      if (!src) continue;
+      for (const [key, value] of Object.entries(src)) {
+        if (value !== null && value !== undefined) DICT[lang][key] = value;
+      }
+    }
+    this.apply();
+  },
   setLang(lang) {
     this.lang = lang === "en" ? "en" : "ar";
     try {
