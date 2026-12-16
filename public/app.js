@@ -102,6 +102,27 @@ function visitBanner() {
   <button data-act="ack" data-id="${v.id}">تم</button></div>`;
 }
 
+// One place decides what the player should do next, so the dashboard, the bar
+// above every other tab and the menu all point at the same thing.
+function nextStepOf() {
+  const staffTotal = S.companies.reduce((sum, k) => sum + Object.values(k.staff || {}).reduce((a, b) => a + Number(b), 0), 0);
+  const profitHour = S.companies.reduce((sum, k) => sum + Number(k.last_profit || 0), 0);
+  const wage = fmt(S.rates.wage);
+  if (!S.companies.length) return { n: 1, title: 'أسّس أول شركة', body: 'هذه خطوتك الأولى والوحيدة الآن. اختر مجالًا تستطيع تحمّل تكلفة تأسيسه، وستبدأ الشركة العمل والكسب حتى أثناء غيابك.', cta: 'تأسيس أول شركة', tab: 'co' };
+  if (staffTotal === 0) return { n: 2, title: 'وظّف أول موظف', body: `شركتك قائمة بلا فريق. كل موظف يرفع إيرادك، وراتبه ${wage} ج.م في الساعة يُخصم تلقائيًا، فتابع أثره في «الربح في الساعة» بعد التوظيف.`, cta: 'الذهاب إلى شركاتي', tab: 'co' };
+  if (profitHour < 0) return { n: 3, title: 'أوقف الخسارة: اضبط السعر والإعلان', body: `ربحك في الساعة الآن ${fmt(profitHour)} ج.م، أي أن المصاريف أكبر من الإيراد. افتح إدارة الشركة وارفع السعر قليلًا أو خفّض الإعلان حتى يعود الرقم موجبًا.`, cta: 'إدارة الشركة', tab: 'co' };
+  return { n: 4, title: 'نافس في السوق', body: 'شركتك تكسب الآن. راقب نصيبك من السوق مقابل المنافسين: كل ما كبر منافس، أخذ من إيرادك على نفس الشغل.', cta: 'عرض السوق والمنافسين', tab: 'souq' };
+}
+
+// The same next step, shown above every tab that is not the dashboard, so a
+// player who wanders into a section still sees the way back to one action.
+function guideBar() {
+  const g = nextStepOf();
+  return `<div class="card guide"><div class="row"><b><span class="step-no">${g.n}</span>خطوتك التالية: ${g.title}</b></div>
+  <div class="mut">${g.body}</div>
+  <button data-tab="${g.tab}">${g.cta}</button></div>`;
+}
+
 function home() {
   const u = S.user, e = S.econ, r = S.rates;
   const pct = u.levelTo ? Math.min(100, (u.xp - u.levelFrom) / (u.levelTo - u.levelFrom) * 100) : 100;
@@ -115,11 +136,7 @@ function home() {
   if (S.tender) tiles.splice(1, 0, ['tz', 'مزاد توريد', `${Math.max(0, Math.ceil((S.tender.seconds_left || 0) / 60))} دقيقة`]);
   const staffTotal = S.companies.reduce((sum, k) => sum + Object.values(k.staff || {}).reduce((a, b) => a + Number(b), 0), 0);
   const profitHour = S.companies.reduce((sum, k) => sum + Number(k.last_profit || 0), 0);
-  const nextStep = !S.companies.length
-    ? { n: 1, title: 'أسّس أول شركة', body: 'هذه هي خطوتك الأولى والوحيدة الآن. اختر مجالًا تستطيع تحمّل تكلفته، وستبدأ الشركة العمل والكسب حتى أثناء غيابك.', cta: 'تأسيس أول شركة', tab: 'co' }
-    : staffTotal === 0
-    ? { n: 2, title: 'وظّف أول موظف', body: 'شركتك قائمة، لكنها بلا فريق. افتح إدارة الشركة ووظّف موظفًا واحدًا لزيادة الإيراد، وراقب أثر راتبه في الربح كل ساعة.', cta: 'الذهاب إلى شركاتي', tab: 'co' }
-    : { n: 3, title: 'راقب الربح ونافس في السوق', body: 'شركتك تعمل الآن. عدّل السعر أو الإعلان من إدارة الشركة، وتابع نصيبك من السوق حتى لا يسبقك المنافسون.', cta: 'عرض السوق والمنافسين', tab: 'souq' };
+  const nextStep = nextStepOf();
   return `${visitBanner()}
   <h2 class="page-title">لوحة التحكم</h2>
   <p class="page-sub">أهم أرقامك وخطوتك التالية في مكان واحد.</p>
@@ -752,26 +769,35 @@ function render() {
   const view = T.find(t => t[0] === tab)[2];
   const asBar = S.actingAs ? `<div class="toast">انت بتتصرف كـ <b>${esc(S.actingAs.username)}</b> (#${S.actingAs.id})
     <button class="sec" data-act="admas" data-id="0">رجوع لحسابي</button></div>` : '';
-  app.innerHTML = asBar + (note ? `<div class="${note.ok ? 'toast' : 'alert'}">${esc(note.t)}</div>` : '') + view();
+  const guide = (tab === 'home' || tab === 'adm' || tab === 'city') ? '' : guideBar();
+  app.innerHTML = asBar + (note ? `<div class="${note.ok ? 'toast' : 'alert'}">${esc(note.t)}</div>` : '') + guide + view();
   if (window.EBNY3D) window.EBNY3D.stop();
   if (tab === 'city') mount3d();
   let nav = document.querySelector('nav');
-  if (!nav) { nav = document.createElement('nav'); document.body.appendChild(nav); }
+  const appbar = document.querySelector('header.appbar');
+  let dock = document.querySelector('.topdock');
+  if (!dock && appbar) { dock = document.createElement('div'); dock.className = 'topdock'; appbar.parentNode.insertBefore(dock, appbar); dock.appendChild(appbar); }
+  if (!nav) nav = document.createElement('nav');
+  if (dock && nav.parentNode !== dock) dock.appendChild(nav);
   voiceScan();
   nav.id = 'mainNav';
   nav.setAttribute('aria-label', 'أقسام اللعبة');
   const groups = [['إدارة شركاتي', ['home', 'co', 'city']], ['السوق والفرص', ['mk', 'souq', 'tz', 'sh', 'iv']], ['حسابي', ['as', 'news', 'st', 'adm']]];
+  const NEEDS_COMPANY = ['mk', 'souq', 'tz', 'sh', 'iv'];
   const btn = t => {
     const badge = t[0] === 'news' && S.unread ? ` <span class="dot">${S.unread}</span>`
       : t[0] === 'mk' && S.openProposals ? ` <span class="dot">${S.openProposals}</span>` : '';
-    return `<button data-tab="${t[0]}" class="${t[0] === tab ? 'on' : ''}" ${t[0] === tab ? 'aria-current="page"' : ''}>${t[1]}${badge}</button>`;
+    const locked = !S.companies.length && NEEDS_COMPANY.includes(t[0]);
+    return `<button data-tab="${t[0]}" class="${t[0] === tab ? 'on' : ''}${locked ? ' locked' : ''}" ${t[0] === tab ? 'aria-current="page"' : ''} ${locked ? 'data-locked="1"' : ''}>${t[1]}${badge}${locked ? ' 🔒' : ''}</button>`;
   };
   const grouped = groups.map(([label, keys]) => {
     const items = keys.map(k => T.find(t => t[0] === k)).filter(Boolean);
     return items.length ? `<div class="nav-group">${label}</div>` + items.map(btn).join('') : '';
   }).join('');
   const rest = T.filter(t => !groups.some(([, keys]) => keys.includes(t[0])));
-  nav.innerHTML = `<div class="nav-head"><b>ابني شركة</b><span>اختر قسمًا للانتقال إليه</span></div>` + grouped + rest.map(btn).join('');
+  nav.innerHTML = grouped + rest.map(btn).join('');
+  const actBtn = nav.querySelector('button.on');
+  if (actBtn && actBtn.scrollIntoView) { try { actBtn.scrollIntoView({ block: 'nearest', inline: 'center' }); } catch (e) {} }
   const cashEl = document.getElementById('appbarCash');
   if (cashEl) cashEl.innerHTML = `الرصيد<b>${fmt(S.user.cash)} ج.م</b>`;
 }
@@ -800,6 +826,10 @@ document.addEventListener('click', async e => {
   const t = e.target.closest('[data-tab],[data-act]'); if (!t) return;
   if (t.dataset.tab) {
     document.body.classList.remove('menu-open');
+    if (t.dataset.locked) {
+      note = { ok: false, t: 'هذا القسم يفتح بعد أن تؤسّس شركتك الأولى. ابدأ من «شركاتي».' };
+      tab = 'home'; return render();
+    }
     const mb = document.getElementById('menuBtn'); if (mb) mb.setAttribute('aria-expanded', 'false');
     const sc = document.getElementById('scrim'); if (sc) sc.hidden = true;
     tab = t.dataset.tab; note = null; if (tab !== 'co') manageId = null;
@@ -811,6 +841,12 @@ document.addEventListener('click', async e => {
   const d = t.dataset;
   switch (d.act) {
     case 'mode': mode = mode === 'login' ? 'register' : 'login'; note = null; return render();
+    case 'closemenu': {
+      document.body.classList.remove('menu-open');
+      const mb = document.getElementById('menuBtn'); if (mb) mb.setAttribute('aria-expanded', 'false');
+      const sc = document.getElementById('scrim'); if (sc) sc.hidden = true;
+      return;
+    }
     case 'logout': await api('/api/logout', {}); S = null; note = null; return render();
     case 'ack': return run('/api/visit/ack', { id: Number(d.id) });
     case 'manage': manageId = Number(d.id); note = null; return render();

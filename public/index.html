@@ -20,9 +20,6 @@ main{max-width:760px;margin:auto;padding:12px 12px 90px}
 button{background:var(--gold);color:#000;border:0;border-radius:8px;padding:8px 12px;font-weight:700;cursor:pointer;margin:3px 0}
 button.sec{background:#2a2a2a;color:var(--tx)}button.danger{background:var(--red);color:#fff}
 input,select,textarea{width:100%;background:#0f0f0f;color:var(--tx);border:1px solid #333;border-radius:8px;padding:9px;margin:4px 0;font:inherit}
-nav{position:fixed;bottom:0;left:0;right:0;display:flex;background:#111;border-top:2px solid var(--gold)}
-nav button{flex:1;background:none;color:var(--tx);border-radius:0;margin:0;padding:12px 2px;font-size:12px}
-nav button.on{color:var(--gold);border-top:3px solid var(--red)}
 .bar{height:10px;background:#2a2a2a;border-radius:6px;overflow:hidden}.bar i{display:block;height:100%;background:var(--gold)}
 .alert{background:#3a1010;border:1px solid var(--red);padding:8px;border-radius:8px;margin:8px 0}
 .toast{background:#1d2a1d;border:1px solid #3d6b3d;padding:8px;border-radius:8px;margin:8px 0}
@@ -44,7 +41,7 @@ label.opt{display:block;padding:6px 0;font-size:14px}label.opt input{width:auto;
 .staff .row{gap:6px}
 .dot{background:var(--red);color:#fff;border-radius:9px;padding:0 5px;font-size:10px}
 @media(max-width:420px){.achgrid{grid-template-columns:1fr}}
-.citywrap{position:fixed;inset:64px 0 0 0;background:#070707;z-index:5}
+.citywrap{position:fixed;inset:118px 0 0 0;background:#070707;z-index:5}
 #c3d{position:absolute;inset:0}
 .hud{position:absolute;top:8px;right:8px;width:min(272px,44vw);background:#0b0b0bd0;border:1px solid #d4af3799;border-radius:12px;padding:8px 10px;font-size:12px;z-index:6;backdrop-filter:blur(4px)}
 .hud .hudtip{color:#9a9a9a;font-size:11px;margin-top:4px}
@@ -70,23 +67,18 @@ label.opt{display:block;padding:6px 0;font-size:14px}label.opt input{width:auto;
 :root{--bg:#0a0f0d;--card:#141a17;--gold:#e3b93e;--red:#d64545;--tx:#f4f1e8;--mut:#a8b0a6;--line:#28322c;--green:#3fae6a}
 body{font-family:"Cairo",Tahoma,Arial,sans-serif;font-size:16px}
 .appbar{position:sticky;top:0;z-index:20;display:flex;align-items:center;gap:12px;padding:10px 14px;background:#0d120fee;backdrop-filter:blur(10px);border-bottom:1px solid var(--line);text-align:start}
-#menuBtn{display:inline-flex;flex-direction:column;justify-content:center;gap:5px;width:46px;height:46px;padding:11px;margin:0;background:transparent;border:1px solid var(--line);border-radius:12px}
-#menuBtn span{display:block;height:2px;border-radius:2px;background:var(--tx)}
 .brand{display:flex;flex-direction:column;line-height:1.25}
 .brand b{color:var(--gold);font-size:20px}
 .brand small{color:var(--mut);font-size:12px}
 .appbar-cash{margin-inline-start:auto;text-align:end;font-size:13px;color:var(--mut)}
 .appbar-cash b{display:block;color:var(--gold);font-size:17px}
-#scrim{position:fixed;inset:0;background:#000a;z-index:25}
-nav{position:fixed;inset-block:0;inset-inline-start:0;width:min(320px,86vw);z-index:30;display:flex;flex-direction:column;align-items:stretch;gap:4px;padding:16px 12px;background:#101613;border-inline-end:1px solid var(--line);border-top:0;transform:translateX(105%);transition:transform .22s ease;overflow-y:auto}
-html[dir="rtl"] nav{transform:translateX(105%)}
-body.menu-open nav{transform:translateX(0)}
-nav .nav-head{padding:2px 8px 12px;border-bottom:1px solid var(--line);margin-bottom:8px}
-nav .nav-head b{color:var(--gold);font-size:19px;display:block}
-nav .nav-head span{color:var(--mut);font-size:13px}
-nav .nav-group{color:var(--mut);font-size:12px;font-weight:800;padding:12px 10px 4px}
-nav button{flex:0 0 auto;text-align:start;padding:12px 12px;font-size:16px;border-radius:10px;color:var(--tx)}
-nav button.on{color:#111;background:var(--gold);border-top:0;font-weight:800}
+.topdock{position:sticky;top:0;z-index:20;background:#0d120f}
+.topdock .appbar{position:static}
+nav{display:flex;flex-direction:row;align-items:center;gap:4px;padding:4px 10px;background:#0d120fee;backdrop-filter:blur(10px);border-bottom:1px solid var(--line);overflow-x:auto;overflow-y:hidden;scrollbar-width:none;-webkit-overflow-scrolling:touch}
+nav::-webkit-scrollbar{display:none}
+nav button{flex:0 0 auto;white-space:nowrap;min-height:34px;padding:5px 12px;font-size:14px;line-height:1.4;border-radius:9px;color:var(--tx);background:transparent;border-top:0}
+nav button.on{color:#111;background:var(--gold);border:0;font-weight:800}
+nav .nav-group{flex:0 0 auto;color:var(--mut);font-size:11px;font-weight:800;padding:0 4px;margin-inline-start:4px;border-inline-start:1px solid var(--line);line-height:1.6}
 main{max-width:860px;padding:14px 14px 48px}
 .card{background:var(--card);border-color:var(--line);border-radius:16px;padding:16px}
 .card h3,h3.gold{font-size:19px}
@@ -117,23 +109,22 @@ input,select,textarea{min-height:46px;border-radius:11px;font-family:inherit}
 :focus-visible{outline:3px solid var(--gold);outline-offset:2px}
 @media(min-width:760px){
   .kpis{grid-template-columns:repeat(4,1fr)}
-  nav{transform:none;width:250px}
-  #menuBtn,#scrim{display:none!important}
-  body{padding-inline-start:250px}
-  .citywrap{inset-inline-start:250px;inset-block-end:0}
+  nav{justify-content:center}
 }
 @media(max-width:420px){.kpi b{font-size:20px}.grid{grid-template-columns:1fr 1fr}}
+.guide{border-color:var(--gold);background:linear-gradient(160deg,#1d1a10,#141a17)}
+.guide .row{margin-bottom:6px}
+.guide .step-no{display:inline-grid;place-items:center;width:28px;height:28px;border-radius:50%;background:var(--gold);color:#111;font-weight:900;margin-inline-end:8px;vertical-align:middle}
+nav button.locked{opacity:.5}
 @media(prefers-reduced-motion:reduce){nav{transition:none}}
 
 </style>
 </head>
 <body>
 <header class="appbar">
-<button id="menuBtn" type="button" aria-label="فتح القائمة" aria-expanded="false" aria-controls="mainNav"><span></span><span></span><span></span></button>
 <div class="brand"><b>ابني شركة</b><small>لعبة محاكاة إدارة الأعمال</small></div>
 <div class="appbar-cash" id="appbarCash" aria-live="polite"></div>
 </header>
-<div id="scrim" hidden></div>
 <main id="app"></main>
 <script type="module" src="3d.js"></script>
 <script src="app.js"></script>
