@@ -1524,3 +1524,42 @@ body.menu-open .sheet {
     transform: none;
   }
 }
+
+/* ===== Redesign 2026-12: clear hero, portrait central, one concept ===== */
+:root{--radius:20px}
+body{font-size:16px}
+.top{height:66px}
+.burger{display:inline-flex;flex-direction:column;justify-content:center;gap:5px;width:44px;height:44px;padding:10px;border:1px solid var(--line);border-radius:12px;background:transparent;cursor:pointer}
+.burger span{display:block;height:2px;border-radius:2px;background:var(--ink)}
+.hero{padding-top:66px}
+.hero-copy{max-width:720px;margin-inline:auto;text-align:center;padding-inline:var(--pad)}
+.hero .kicker{justify-content:center}
+.hero h1{font-size:clamp(44px,9vw,84px);line-height:1.08}
+.hero .sub{font-size:clamp(21px,4.6vw,34px);font-weight:800;line-height:1.45}
+.hero .lede{font-size:17px;color:var(--mut);max-width:620px;margin-inline:auto}
+.hero .cta{justify-content:center;flex-wrap:wrap}
+.hero .stats{justify-content:center}
+.hero-media{min-height:340px}
+.portrait-frame{max-width:min(560px,88vw);margin-inline:auto}
+.portrait{width:100%;height:auto;object-fit:cover}
+.section{scroll-margin-top:76px}
+.section h2{font-size:clamp(30px,6vw,48px);line-height:1.25}
+.btn{min-height:48px}
+a:focus-visible,button:focus-visible,input:focus-visible,textarea:focus-visible{outline:3px solid var(--red-2);outline-offset:3px}
+@media(min-width:900px){
+  .hero{display:grid;grid-template-columns:1.05fr .95fr;align-items:center;gap:24px;max-width:1180px;margin-inline:auto;padding-inline:28px;min-height:calc(100vh - 66px)}
+  .hero-copy{text-align:start;margin:0;padding:0}
+  .hero .kicker,.hero .cta,.hero .stats{justify-content:flex-start}
+  .hero .lede{margin-inline:0}
+  .hero-media{order:0;height:auto;min-height:520px;margin:0;border-radius:28px}
+  .links{display:flex;gap:22px;margin-inline-start:28px}
+  .links a{text-decoration:none;font-weight:700;color:var(--mut)}
+  .links a:hover{color:var(--ink)}
+  .burger{display:none}
+}
+@media(max-width:520px){
+  .hero-media{min-height:300px;margin-bottom:-70px}
+  .hero .cta .btn{flex:1 1 150px;justify-content:center}
+  .stats{gap:14px;flex-wrap:wrap}
+}
+@media(prefers-reduced-motion:reduce){html{scroll-behavior:auto}}

@@ -34,8 +34,8 @@ async function api(url, body) {
   const o = { method: body === undefined ? 'GET' : 'POST', credentials: 'same-origin', headers: {} };
   if (body !== undefined) { o.headers['Content-Type'] = 'application/json'; o.headers['Idempotency-Key'] = uid(); o.body = JSON.stringify(body); }
   const r = await fetch(url, o); const j = await r.json().catch(() => ({}));
-  if (r.status === 401 && url !== '/api/login') { S = null; render(); throw new Error(j.error || 'سجّل دخول'); }
-  if (!r.ok) throw new Error(j.error || 'حصل خطأ');
+  if (r.status === 401 && url !== '/api/login') { S = null; render(); throw new Error(j.error || 'سجّل الدخول'); }
+  if (!r.ok) throw new Error(j.error || 'حدث خطأ');
   return j;
 }
 async function run(url, body) {
@@ -51,14 +51,21 @@ async function load() { try { S = (await api('/api/state')).state; } catch { S =
 
 function authView() {
   const reg = mode === 'register';
-  return `<div class="card"><h3>${reg ? 'حساب جديد' : 'تسجيل الدخول'}</h3>
+  return `<div class="card auth-hero"><h2>ابنِ شركتك من الصفر</h2>
+  <p class="mut">تبدأ برأس مال قدره 50 ألف جنيه. أسّس شركة، وظّف فريقًا، واضبط السعر والإعلان، ثم نافس الشركات الأخرى في السوق. تعمل شركتك وتكسب حتى أثناء غيابك.</p>
+  <ol class="steps">
+    <li><span class="n">1</span><span><b>أسّس أول شركة</b><br><span class="mut">اختر مجالًا تستطيع تحمّل تكلفة تأسيسه.</span></span></li>
+    <li><span class="n">2</span><span><b>وظّف فريقًا</b><br><span class="mut">الموظفون يزيدون الإيراد، لكن رواتبهم تُخصم كل ساعة.</span></span></li>
+    <li><span class="n">3</span><span><b>راقب الربح ونافس</b><br><span class="mut">عدّل السعر والإعلان، وتابع نصيبك من السوق.</span></span></li>
+  </ol></div>
+  <div class="card"><h3>${reg ? 'إنشاء حساب جديد' : 'تسجيل الدخول'}</h3>
   <form data-form="${mode}">
-  ${reg ? '<input name="username" placeholder="اسم المستخدم" required>' : ''}
-  <input name="email" type="email" placeholder="البريد الإلكتروني" required>
-  <input name="password" type="password" placeholder="كلمة المرور" required minlength="8">
-  ${reg ? '<input name="confirm" type="password" placeholder="تأكيد كلمة المرور" required>' : ''}
-  <button>${reg ? 'إنشاء الحساب' : 'دخول'}</button></form>
-  <button class="sec" data-act="mode">${reg ? 'عندي حساب' : 'مش عندي حساب'}</button></div>
+  ${reg ? '<label>اسم المستخدم<input name="username" placeholder="مثال: hassan" required></label>' : ''}
+  <label>البريد الإلكتروني<input name="email" type="email" placeholder="name@example.com" required></label>
+  <label>كلمة المرور<input name="password" type="password" placeholder="ثمانية أحرف على الأقل" required minlength="8"></label>
+  ${reg ? '<label>تأكيد كلمة المرور<input name="confirm" type="password" placeholder="أعد كتابة كلمة المرور" required></label>' : ''}
+  <button class="primary-cta">${reg ? 'إنشاء الحساب والبدء' : 'دخول اللعبة'}</button></form>
+  <button class="sec" data-act="mode">${reg ? 'لديّ حساب بالفعل' : 'ليس لديّ حساب — إنشاء حساب'}</button></div>
   ${note ? `<div class="alert">${esc(note.t)}</div>` : ''}`;
 }
 
@@ -82,12 +89,12 @@ function visitBanner() {
   const v = S.lastVisit; if (!v) return '';
   const when = v.capped ? ` (أقصى تعويض ${S.rates.maxOfflineHours} ساعة)` : '';
   const good = v.net >= 0;
-  return `<div class="card visit"><h3>${good ? '💰' : '⚠️'} ملخص غيابك</h3>
+  return `<div class="card visit"><h3>${good ? '💰' : '⚠️'} ملخص فترة غيابك</h3>
   <div class="mut">آخر ${dur(v.seconds)}${when}</div>
   <div class="row"><span>إيرادات</span><b class="gold">${fmt(v.revenue)} ج.م</b></div>
   <div class="row"><span>مصاريف</span><b class="red">${fmt(v.costs)} ج.م</b></div>
-  ${v.interest ? `<div class="row"><span>فايدة</span><b class="red">${fmt(v.interest)} ج.م</b></div>` : ''}
-  ${v.investorPaid ? `<div class="row"><span>نصيب المستثمرين</span><b>${fmt(v.investorPaid)} ج.م</b></div>` : ''}
+  ${v.interest ? `<div class="row"><span>فائدة</span><b class="red">${fmt(v.interest)} ج.م</b></div>` : ''}
+  ${v.investorPaid ? `<div class="row"><span>حصة المستثمرين</span><b>${fmt(v.investorPaid)} ج.م</b></div>` : ''}
   ${v.reserveAdded ? `<div class="row"><span>احتياطي الشركات</span><b>${fmt(v.reserveAdded)} ج.م</b></div>` : ''}
   ${v.devAdded ? `<div class="row"><span>تطوير</span><b>${fmt(v.devAdded)} ج.م</b></div>` : ''}
   <div class="row"><span>صافي التغيير في الرصيد</span><b class="${good ? 'gold' : 'red'}">${Math.abs(v.net) < 1 ? '٠' : fmt(v.net)} ج.م</b></div>
@@ -103,28 +110,41 @@ function home() {
     ['co', 'شركاتي', `${S.companies.length}`],
     ['mk', 'فرص السوق', S.openProposals ? `${S.openProposals} جديد` : '—'],
     ['news', 'الأخبار', S.unread ? `${S.unread} جديد` : '—'],
-    ['sh', 'شارك تانك', !S.companies.length ? 'محتاج شركة' : (S.shark.canEnter ? 'متاح' : 'مقفول')]
+    ['sh', 'شارك تانك', !S.companies.length ? 'تحتاج إلى شركة أولًا' : (S.shark.canEnter ? 'متاح' : 'غير متاح حاليًا')]
   ];
   if (S.tender) tiles.splice(1, 0, ['tz', 'مزاد توريد', `${Math.max(0, Math.ceil((S.tender.seconds_left || 0) / 60))} دقيقة`]);
-  const firstRun = !S.companies.length && !localStorage.getItem('ebny.firstrun');
+  const staffTotal = S.companies.reduce((sum, k) => sum + Object.values(k.staff || {}).reduce((a, b) => a + Number(b), 0), 0);
+  const profitHour = S.companies.reduce((sum, k) => sum + Number(k.last_profit || 0), 0);
+  const nextStep = !S.companies.length
+    ? { n: 1, title: 'أسّس أول شركة', body: 'هذه هي خطوتك الأولى والوحيدة الآن. اختر مجالًا تستطيع تحمّل تكلفته، وستبدأ الشركة العمل والكسب حتى أثناء غيابك.', cta: 'تأسيس أول شركة', tab: 'co' }
+    : staffTotal === 0
+    ? { n: 2, title: 'وظّف أول موظف', body: 'شركتك قائمة، لكنها بلا فريق. افتح إدارة الشركة ووظّف موظفًا واحدًا لزيادة الإيراد، وراقب أثر راتبه في الربح كل ساعة.', cta: 'الذهاب إلى شركاتي', tab: 'co' }
+    : { n: 3, title: 'راقب الربح ونافس في السوق', body: 'شركتك تعمل الآن. عدّل السعر أو الإعلان من إدارة الشركة، وتابع نصيبك من السوق حتى لا يسبقك المنافسون.', cta: 'عرض السوق والمنافسين', tab: 'souq' };
   return `${visitBanner()}
-  ${firstRun ? `<div class="card"><h3>إزاي اللعبة دي بتشتغل</h3>
-    <div>شركتك بتشتغل وإنت مش موجود، والفلوس بتتجمّع لوحدها. بس السوق فيه منافسين بيكبروا هما كمان، ونصيبك منه هو إيرادك.</div>
-    <div class="mut">تابع «السوق» تشوف مين سبقك ومين إنت سبقته.</div>
-    <div class="row"><button data-act="firstco">افتح أول شركة</button>
-    <button class="sec" data-act="firstdismiss">تمام</button></div></div>` : ''}
+  <h2 class="page-title">لوحة التحكم</h2>
+  <p class="page-sub">أهم أرقامك وخطوتك التالية في مكان واحد.</p>
+  <div class="kpis">
+    <div class="kpi"><span class="mut">الرصيد المتاح</span><b class="${u.cash < 0 ? 'red' : 'gold'}">${fmt(u.cash)}</b><small>جنيه مصري</small></div>
+    <div class="kpi"><span class="mut">الربح في الساعة</span><b class="${profitHour < 0 ? 'red' : 'gold'}">${fmt(profitHour)}</b><small>من جميع شركاتك</small></div>
+    <div class="kpi"><span class="mut">شركاتي</span><b>${S.companies.length}</b><small>من ${S.maxCompanies} كحد أقصى</small></div>
+    <div class="kpi"><span class="mut">صافي الثروة</span><b>${fmt(S.net)}</b><small>جنيه مصري</small></div>
+  </div>
+  <div class="card next-step"><h3><span class="step-no">${nextStep.n}</span>خطوتك التالية: ${nextStep.title}</h3>
+    <p>${nextStep.body}</p>
+    <ol class="steps">
+      <li class="${S.companies.length ? 'done' : ''}"><span class="n">${S.companies.length ? '✓' : '1'}</span><span>تأسيس أول شركة</span></li>
+      <li class="${staffTotal ? 'done' : ''}"><span class="n">${staffTotal ? '✓' : '2'}</span><span>توظيف فريق</span></li>
+      <li><span class="n">3</span><span>ضبط السعر والإعلان ومنافسة السوق</span></li>
+    </ol>
+    <button class="primary-cta" data-tab="${nextStep.tab}">${nextStep.cta}</button></div>
   <div class="card mood ${esc(S.mood.key)}"><div>${esc(S.mood.line)}</div></div>
 
-  <div class="card hero"><div class="mut">رأس المال المتاح</div>
-  <div class="big ${u.cash < 0 ? 'red' : 'gold'}">${fmt(u.cash)} <span class="unit">ج.م</span></div>
-  <div class="tiles">
-    <div class="tile"><div class="mut">قيمة الشركات</div><b>${fmt(bookValue)}</b></div>
-    <div class="tile"><div class="mut">السمعة (الثقة)</div><b class="${u.trust < 40 ? 'red' : 'gold'}">${Number(u.trust).toFixed(1)}</b></div>
-  </div>
-  <div class="row"><span class="mut">صافي الثروة</span><b>${fmt(S.net)} ج.م</b></div>
-  <div class="row"><span class="mut">${esc(u.levelName)}</span><span class="mut">الخبرة ${fmt(u.xp)}${u.levelTo ? ' / ' + fmt(u.levelTo) : ''}</span></div>
-  <div class="bar"><i style="width:${pct}%"></i></div></div>
+  <div class="card"><div class="row"><span class="mut">المستوى: ${esc(u.levelName)}</span><span class="mut">الخبرة ${fmt(u.xp)}${u.levelTo ? ' / ' + fmt(u.levelTo) : ''}</span></div>
+  <div class="bar"><i style="width:${pct}%"></i></div>
+  <div class="row"><span class="mut">قيمة الشركات</span><b>${fmt(bookValue)} ج.م</b></div>
+  <div class="row"><span class="mut">الثقة</span><b class="${u.trust < 40 ? 'red' : 'gold'}">${Number(u.trust).toFixed(1)} من 100</b></div></div>
 
+  <h3 class="gold">أقسام اللعبة</h3>
   <div class="grid">${tiles.map(([t, label, sub]) => `<button class="gbtn" data-tab="${t}">${esc(label)}<span class="mut">${esc(sub)}</span></button>`).join('')}</div>
 
   <div class="card"><h3>📈 الخبرة (XP)</h3>
@@ -134,7 +154,7 @@ function home() {
   <div class="card"><h3>🤝 الثقة</h3>
   <div class="row"><span>الثقة</span><b class="${u.trust < 40 ? 'red' : 'gold'}">${Number(u.trust).toFixed(1)} من 100</b></div>
   <div class="bar"><i style="width:${Number(u.trust)}%"></i></div>
-  <div class="mut">الثقة منفصلة عن الخبرة. بتزيد مع الأرباح المستمرة وبتقع مع الخسارة والرصيد السالب. المستثمرين بيدفعوا أكتر لمين بيثقوا فيه، وفايدة السلفة ${(Number(r.loanRate) * 100).toFixed(1)}% في الساعة × ${(1.5 - Number(u.trust) / 100).toFixed(2)} حسب ثقتك.</div></div>
+  <div class="mut">الثقة منفصلة عن الخبرة. بتزيد مع الأرباح المستمرة وبتقع مع الخسارة والرصيد السالب. المستثمرين بيدفعوا أكتر لمين بيثقوا فيه، وفائدة السلفة ${(Number(r.loanRate) * 100).toFixed(1)}% في الساعة × ${(1.5 - Number(u.trust) / 100).toFixed(2)} حسب ثقتك.</div></div>
 
   ${e.crisis_name ? `<div class="alert">⚠️ أزمة: ${esc(e.crisis_name)} (الإيرادات أقل لكل الشركات)</div>` : ''}
   <div class="card"><div class="mut">التضخم: ×${Number(e.inflation).toFixed(3)} • اللعبة بتشتغل بالوقت الحقيقي: الإيرادات والمصاريف بتتحسب بالساعة على السيرفر، حتى وإنت مش موجود. أقصى تعويض للغياب ${r.maxOfflineHours} ساعة. المرتب ${fmt(r.wage)}/ساعة، والمعيشة ${fmt(r.living)}/ساعة.</div></div>`;
@@ -158,14 +178,14 @@ function companies() {
   const list = Object.entries(S.sectors).sort((a, b) => a[1].setup - b[1].setup);
   const opts = list.map(([k, s]) => s.setup <= cash
     ? `<option value="${k}">${esc(s.name)} — ${fmt(s.setup)} ج.م</option>`
-    : `<option value="${k}" disabled>${esc(s.name)} — ${fmt(s.setup)} ج.م (محتاج ${fmt(s.setup - cash)} زيادة)</option>`).join('');
+    : `<option value="${k}" disabled>${esc(s.name)} — ${fmt(s.setup)} ج.م (تحتاج إلى ${fmt(s.setup - cash)} إضافية)</option>`).join('');
   const can = list.filter(([, s]) => s.setup <= cash).length;
-  const hint = can ? '' : `<div class="mut red">مش معاك تكلفة أي شركة دلوقتي. البيع أو الاستثمار هيفتح الطريق.</div>`;
+  const hint = can ? '' : `<div class="mut red">لا يكفي رصيدك لتأسيس أي شركة الآن. بيع أصل أو الحصول على استثمار سيفتح الطريق.</div>`;
   return `<div class="card"><h3>تأسيس شركة (${S.companies.length}/${S.maxCompanies})</h3>
   ${hint}
   <form data-form="company"><input name="name" placeholder="اسم الشركة" required maxlength="40"><select name="sector">${opts}</select><button>تأسيس</button></form>
-  <div class="mut">الشركة اللي تفتحها بتشتغل وإنت مش موجود، وبتكسب طول ما إنت بعيد. التكلفة بتتخصم مرة واحدة.</div></div>
-  ${S.companies.map(companyCard).join('') || '<div class="mut">مفيش شركات لسه. ابدأ بواحدة صغيرة.</div>'}`;
+  <div class="mut">تعمل الشركة التي تؤسسها أثناء غيابك وتكسب طوال تلك الفترة. تُخصم تكلفة التأسيس مرة واحدة.</div></div>
+  ${S.companies.map(companyCard).join('') || '<div class="mut">لا توجد شركات بعد. ابدأ بشركة صغيرة.</div>'}`;
 }
 
 function manage() {
@@ -182,7 +202,7 @@ function manage() {
       <span class="nowrap"><button class="sec" data-act="fire" data-id="${k.id}" data-role="${role}" ${n ? '' : 'disabled'}>−</button>
       <button data-act="hire2" data-id="${k.id}" data-role="${role}">+ ${fmt(r.hire)}</button></span></div>`;
   }).join('');
-  return `<button class="sec" data-act="back">→ كل الشركات</button>
+  return `<button class="sec" data-act="back">عودة إلى جميع الشركات</button>
   <div class="card"><h3>${esc(k.name)}</h3>
   <div class="mut">${esc(sec.name)} • مستوى ${k.level}/5</div>
   <div class="row"><span>ربح/ساعة</span><b class="${Number(k.last_profit) < 0 ? 'red' : 'gold'}">${fmt(k.last_profit)}</b></div>
@@ -350,7 +370,7 @@ function mount3d(tries) {
 function shark() {
   const sh = S.shark; const s = sh.session;
   let h = '';
-  if (!sh.canEnter) h += `<div class="alert">شارك تانك مقفول. تقدر تدخل تاني بعد: ${timeLeft(sh.nextAt)}</div>`;
+  if (!sh.canEnter) h += `<div class="alert">شارك تانك غير متاح حاليًا. تقدر تدخل تاني بعد: ${timeLeft(sh.nextAt)}</div>`;
   else if (!S.companies.length) h += `<div class="card"><h3>شارك تانك</h3>
     <div class="mut">المستثمرين بيسمعوا صاحب شركة. افتح شركة الأول وبعدين ارجع هنا وقدّم مشروعك.</div>
     <div class="row"><button data-act="firstco">افتح شركة</button></div></div>`;
@@ -422,8 +442,8 @@ function settings() {
   <button class="danger" data-act="logout">تسجيل الخروج</button>`;
 }
 
-const BASE_TABS = [['home', 'الرئيسية', home], ['co', 'شركاتي', companies], ['as', 'عقارات', assets],
-  ['mk', 'فرص', market], ['souq', 'السوق', marketBoard], ['news', 'أخبار', news], ['sh', 'شارك تانك', shark], ['iv', 'كمستثمر', investor],
+const BASE_TABS = [['home', 'الرئيسية', home], ['co', 'شركاتي', companies], ['as', 'الأصول والعقارات', assets],
+  ['mk', 'فرص السوق', market], ['souq', 'السوق والمنافسون', marketBoard], ['news', 'الأخبار والإنجازات', news], ['sh', 'شارك تانك', shark], ['iv', 'الاستثمار', investor],
   ['st', 'إعدادات', settings]];
 function tenderTab() {
   const t = S.tender;
@@ -450,10 +470,10 @@ function tenderTab() {
 }
 function tabs() {
   if (!S) return BASE_TABS;
-  const T = (S.user.mode || '2d') === '3d' ? [['city', 'المدينة', city]].concat(BASE_TABS) : BASE_TABS.slice();
+  const T = (S.user.mode || '2d') === '3d' ? [['city', 'مدينتي ثلاثية الأبعاد', city]].concat(BASE_TABS) : BASE_TABS.slice();
   const st = T.find(x => x[0] === 'st');
   const arr = T.filter(x => x[0] !== 'st');
-  if (S.tender) arr.push(['tz', 'مزاد', tenderTab]);
+  if (S.tender) arr.push(['tz', 'مزاد التوريد', tenderTab]);
   arr.push(st);
   return S.admin ? arr.concat([['adm', 'الإدارة', adminPanel]]) : arr;
 }
@@ -725,7 +745,8 @@ function voiceScan() {
 }
 
 function render() {
-  if (!S) { app.innerHTML = authView(); document.querySelector('nav')?.remove(); return; }
+  if (!S) { app.innerHTML = authView(); document.querySelector('nav')?.remove(); document.body.classList.remove('menu-open');
+    const cashEl = document.getElementById('appbarCash'); if (cashEl) cashEl.innerHTML = ''; return; }
   const T = tabs();
   if (!T.find(t => t[0] === tab)) tab = 'home';
   const view = T.find(t => t[0] === tab)[2];
@@ -737,11 +758,22 @@ function render() {
   let nav = document.querySelector('nav');
   if (!nav) { nav = document.createElement('nav'); document.body.appendChild(nav); }
   voiceScan();
-  nav.innerHTML = T.map(t => {
+  nav.id = 'mainNav';
+  nav.setAttribute('aria-label', 'أقسام اللعبة');
+  const groups = [['إدارة شركاتي', ['home', 'co', 'city']], ['السوق والفرص', ['mk', 'souq', 'tz', 'sh', 'iv']], ['حسابي', ['as', 'news', 'st', 'adm']]];
+  const btn = t => {
     const badge = t[0] === 'news' && S.unread ? ` <span class="dot">${S.unread}</span>`
       : t[0] === 'mk' && S.openProposals ? ` <span class="dot">${S.openProposals}</span>` : '';
-    return `<button data-tab="${t[0]}" class="${t[0] === tab ? 'on' : ''}">${t[1]}${badge}</button>`;
+    return `<button data-tab="${t[0]}" class="${t[0] === tab ? 'on' : ''}" ${t[0] === tab ? 'aria-current="page"' : ''}>${t[1]}${badge}</button>`;
+  };
+  const grouped = groups.map(([label, keys]) => {
+    const items = keys.map(k => T.find(t => t[0] === k)).filter(Boolean);
+    return items.length ? `<div class="nav-group">${label}</div>` + items.map(btn).join('') : '';
   }).join('');
+  const rest = T.filter(t => !groups.some(([, keys]) => keys.includes(t[0])));
+  nav.innerHTML = `<div class="nav-head"><b>ابني شركة</b><span>اختر قسمًا للانتقال إليه</span></div>` + grouped + rest.map(btn).join('');
+  const cashEl = document.getElementById('appbarCash');
+  if (cashEl) cashEl.innerHTML = `الرصيد<b>${fmt(S.user.cash)} ج.م</b>`;
 }
 
 document.addEventListener('change', e => {
@@ -767,6 +799,9 @@ document.addEventListener('input', e => {
 document.addEventListener('click', async e => {
   const t = e.target.closest('[data-tab],[data-act]'); if (!t) return;
   if (t.dataset.tab) {
+    document.body.classList.remove('menu-open');
+    const mb = document.getElementById('menuBtn'); if (mb) mb.setAttribute('aria-expanded', 'false');
+    const sc = document.getElementById('scrim'); if (sc) sc.hidden = true;
     tab = t.dataset.tab; note = null; if (tab !== 'co') manageId = null;
     if (tab === 'adm') { try { ADM = await api('/api/admin/overview'); } catch (e) { ADM = null; note = { ok: false, t: e.message }; } }
     if (tab === 'iv') { try { SD = await api('/api/shark/deals'); } catch (e) { SD = null; note = { ok: false, t: e.message }; } }
@@ -784,7 +819,7 @@ document.addEventListener('click', async e => {
     case 'fire': return run(`/api/company/${d.id}/staff/fire`, { role: d.role });
     case 'site': return run(`/api/company/${d.id}/site`, { kind: d.kind });
     case 'upgrade': return run(`/api/company/${d.id}/upgrade`, {});
-    case 'sellco': if (confirm('متأكد إنك عايز تبيع الشركة؟ هتاخد 70% من قيمتها + الاحتياطي')) { manageId = null; return run(`/api/company/${d.id}/sell`, {}); } return;
+    case 'sellco': if (confirm('هل أنت متأكد من بيع الشركة؟ ستحصل على 70% من قيمتها مضافًا إليها الاحتياطي')) { manageId = null; return run(`/api/company/${d.id}/sell`, {}); } return;
     case 'buy': return run('/api/asset/buy', { kind: d.kind });
     case 'rent': return run('/api/asset/rent-villa', {});
     case 'sellasset': return run(`/api/asset/${d.id}/sell`, {});
@@ -792,7 +827,7 @@ document.addEventListener('click', async e => {
     case 'readall': return run('/api/news/read', { all: true });
     case 'firstco': localStorage.setItem('ebny.firstrun', '1'); tab = 'co'; note = null; return render();
     case 'firstdismiss': localStorage.setItem('ebny.firstrun', '1'); return render();
-    case 'voicetoggle': VOICE.muted = !VOICE.muted; VOICE.save(); note = { ok: true, t: VOICE.muted ? 'الصوت مقفول' : 'الصوت شغال' }; return render();
+    case 'voicetoggle': VOICE.muted = !VOICE.muted; VOICE.save(); note = { ok: true, t: VOICE.muted ? 'الصوت غير متاح حاليًا' : 'تم تشغيل الصوت' }; return render();
     case 'ivload': try { SD = await api('/api/shark/deals'); note = null; } catch (e) { note = { ok: false, t: e.message }; } return render();
     case 'ivgo': {
       const amt = Number((document.querySelector(`[data-iv-amt="${d.id}"]`) || {}).value);
@@ -808,7 +843,7 @@ document.addEventListener('click', async e => {
     case 'bid': case 'bidplus': {
       let amount = numAr((document.querySelector(`[data-bid="${d.id}"]`) || {}).value);
       if (d.act === 'bidplus' && S.tender) amount = S.tender.best + S.tender.increment * (Number(d.n) || 3);
-      if (amount === undefined) { note = { ok: false, t: 'اكتب مبلغ صحيح' }; return render(); }
+      if (amount === undefined) { note = { ok: false, t: 'اكتب مبلغًا صحيحًا' }; return render(); }
       try {
         const j = await api(`/api/tender/${d.id}/bid`, { amount });
         if (j.state) S = j.state;
@@ -820,7 +855,7 @@ document.addEventListener('click', async e => {
       try {
         await api(`/api/admin/message/${Number(d.id)}/delete`, {});
         ADM = await api('/api/admin/overview');
-        note = { ok: true, t: 'الرسالة اتمسحت' };
+        note = { ok: true, t: 'تم حذف الرسالة' };
       } catch (e) { note = { ok: false, t: e.message }; }
       return render();
     }
@@ -838,12 +873,12 @@ document.addEventListener('click', async e => {
         if (Math.abs(Number(row[f]) - v) < 0.005) continue;
         body[f] = v; changed.push(`${f}: ${row[f]} → ${v}`);
       }
-      if (!changed.length) { note = { ok: true, t: 'مفيش حاجة اتغيرت' }; return render(); }
+      if (!changed.length) { note = { ok: true, t: 'لم يتغير شيء' }; return render(); }
       if (!confirm(`تعديل ${row.username}\n${changed.join('\n')}`)) return;
       body.expect = { cash: Number(row.cash), xp: Number(row.xp), trust: Number(row.trust) };
       try {
         await api(`/api/admin/user/${d.id}`, body);
-        ADM = await api('/api/admin/overview'); note = { ok: true, t: 'اتحفظ' };
+        ADM = await api('/api/admin/overview'); note = { ok: true, t: 'تم الحفظ' };
       } catch (e) { note = { ok: false, t: e.message }; }
       return render();
     }
@@ -851,14 +886,14 @@ document.addEventListener('click', async e => {
       const g = f => { const el = document.querySelector(`[data-adm-c="${d.id}"][data-f="${f}"]`); return el ? Number(el.value) : undefined; };
       try {
         await api(`/api/admin/company/${d.id}`, { level: g('level'), employees: g('employees'), value: g('value'), last_profit: g('last_profit'), equity_sold: g('equity_sold') });
-        ADM = await api('/api/admin/overview'); note = { ok: true, t: 'اتحفظ' };
+        ADM = await api('/api/admin/overview'); note = { ok: true, t: 'تم الحفظ' };
       } catch (e) { note = { ok: false, t: e.message }; }
       return render();
     }
     case 'admecon': {
       const g = f => numAr((document.querySelector(`[data-adm-e][data-f="${f}"]`) || {}).value);
       const infl = g('inflation'), cf = g('crisis_factor');
-      if (infl === undefined && cf === undefined) { note = { ok: false, t: 'اكتب رقم صحيح' }; return render(); }
+      if (infl === undefined && cf === undefined) { note = { ok: false, t: 'اكتب رقمًا صحيحًا' }; return render(); }
       if (infl !== undefined && (infl < 0.5 || infl > 3)) { note = { ok: false, t: 'التضخم لازم يكون من ٠.٥ لـ٣' }; return render(); }
       if (cf !== undefined && (cf < 0.3 || cf > 1.2)) { note = { ok: false, t: 'معامل الأزمة لازم يكون من ٠.٣ لـ١.٢' }; return render(); }
       const body = {};
@@ -866,7 +901,7 @@ document.addEventListener('click', async e => {
       if (cf !== undefined) body.crisis_factor = cf;
       try {
         await api('/api/admin/economy', body);
-        ADM = await api('/api/admin/overview'); note = { ok: true, t: 'اتحفظ' };
+        ADM = await api('/api/admin/overview'); note = { ok: true, t: 'تم الحفظ' };
       } catch (e) { note = { ok: false, t: e.message }; }
       return render();
     }
@@ -938,6 +973,16 @@ document.addEventListener('submit', async e => {
   else if (k === 'pitch') run('/api/shark/pitch', { ...b, company_id: Number(b.company_id), ask: Number(b.ask), equity: Number(b.equity) });
   else if (k === 'answers') run('/api/shark/answer', { session_id: Number(f.dataset.id),
     answers: S.shark.session.questions.map((_, i) => Number(b['q' + i])) });
-  else if (k === 'pw') { try { await api('/api/password', b); note = { ok: true, t: 'اتغيرت كلمة المرور' }; } catch (err) { note = { ok: false, t: err.message }; } render(); }
+  else if (k === 'pw') { try { await api('/api/password', b); note = { ok: true, t: 'تم تغيير كلمة المرور' }; } catch (err) { note = { ok: false, t: err.message }; } render(); }
 });
+const menuBtn = document.getElementById('menuBtn');
+const scrim = document.getElementById('scrim');
+function setMenu(open) {
+  document.body.classList.toggle('menu-open', open);
+  if (menuBtn) { menuBtn.setAttribute('aria-expanded', String(open)); menuBtn.setAttribute('aria-label', open ? 'إغلاق القائمة' : 'فتح القائمة'); }
+  if (scrim) scrim.hidden = !open;
+}
+if (menuBtn) menuBtn.addEventListener('click', () => setMenu(!document.body.classList.contains('menu-open')));
+if (scrim) scrim.addEventListener('click', () => setMenu(false));
+document.addEventListener('keydown', e => { if (e.key === 'Escape') setMenu(false); });
 load();

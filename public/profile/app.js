@@ -576,9 +576,4 @@ document.addEventListener("DOMContentLoaded", async () => {
   wireRail();
   wireNav();
   wireMenu();
-  document.getElementById("watchIntro")?.addEventListener("click", () => {
-    // Play the opening again from the top.
-    history.replaceState(null, "", location.pathname);
-    location.reload();
-  });
 });
