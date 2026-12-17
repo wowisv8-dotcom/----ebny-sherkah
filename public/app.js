@@ -47,7 +47,79 @@ async function run(url, body) {
   } catch (e) { note = { ok: false, t: e.message }; }
   render();
 }
-async function load() { try { S = (await api('/api/state')).state; } catch { S = null; } render(); }
+async function load() { try { S = (await api('/api/state')).state; } catch { S = null; } maybeStartTour(); render(); }
+
+// ---------- first run: tour, section sheet, readable profit ----------
+let tourStep = null, sheetOpen = false, refreshTimer = null;
+const tourKey = () => 'ebny.tour.' + (S && S.user ? S.user.id : 'anon');
+function maybeStartTour() {
+  if (!S || !S.user) return;
+  if (tourStep !== null) return;
+  try { if (localStorage.getItem(tourKey())) return; } catch (e) { return; }
+  tourStep = 0;
+}
+const TOUR = [
+  { icon: '🏢', title: 'دي لعبة إدارة شركة', body: 'عندك ٥٠ ألف جنيه. هدفك إنك تبني شركة بتكسب فلوس، وتكبر واحدة واحدة. اللعبة شغالة بالوقت الحقيقي: شركتك بتكسب وتصرف حتى وإنت مش موجود.' },
+  { icon: '🧭', title: 'الشريط اللي فوق', body: 'فيه كل أقسام اللعبة على سطر واحد. على الموبايل اسحبه يمين وشمال، أو دوس «كل الأقسام» وتلاقي كل حاجة مرة واحدة.' },
+  { icon: '✅', title: 'مش محتاج تحفظ حاجة', body: 'في كل صفحة هتلاقي «خطوتك التالية» بزر واحد. دوس عليه وبس، واللعبة هتمشي معاك خطوة خطوة لحد ما شركتك تكسب.' }
+];
+function tourView() {
+  const t = TOUR[tourStep];
+  return `<div class="tourwrap"><div class="tourcard">
+    <span class="ticon">${t.icon}</span>
+    <h2>${t.title}</h2><p>${t.body}</p>
+    <div class="dots">${TOUR.map((_, i) => `<i class="${i === tourStep ? 'on' : ''}"></i>`).join('')}</div>
+    <div class="row">
+      ${tourStep > 0 ? '<button class="sec" data-act="tourback">السابق</button>' : '<button class="sec" data-act="tourskip">تخطّي</button>'}
+      <button data-act="${tourStep === TOUR.length - 1 ? 'tourdone' : 'tournext'}">${tourStep === TOUR.length - 1 ? 'ابدأ اللعب' : 'التالي'}</button>
+    </div>
+    <div class="mut" style="margin-top:8px"><a href="#" data-act="tourskip" style="color:inherit">تخطّي الشرح</a></div>
+  </div></div>`;
+}
+function sheetView() {
+  const groups = [['إدارة شركاتي', ['home', 'co', 'city']], ['السوق والفرص', ['mk', 'souq', 'tz', 'sh', 'iv']], ['حسابي', ['as', 'news', 'st', 'adm']]];
+  const T = tabs();
+  const item = t => {
+    const locked = !S.companies.length && ['mk', 'souq', 'tz', 'sh', 'iv'].includes(t[0]);
+    return `<button class="${tab === t[0] ? 'on' : ''}${locked ? ' locked' : ''}" data-tab="${t[0]}" ${locked ? 'data-locked="1"' : ''}>${t[1]}${locked ? ' 🔒' : ''}</button>`;
+  };
+  return `<div class="sheetwrap" data-act="closesheet"><div class="sheet">
+    <div class="row"><b>كل الأقسام</b><button class="sec" data-act="closesheet">إغلاق</button></div>
+    ${groups.map(([label, keys]) => `<div class="sgroup">${label}</div>${keys.map(k => { const t = T.find(x => x[0] === k); return t ? item(t) : ''; }).join('')}`).join('')}
+  </div></div>`;
+}
+// The profit the server last computed is one tick, and it is 0 until the first tick
+// lands. Show the average of the last few readings instead, and say so while waiting.
+function profitHistory(id) { try { return JSON.parse(localStorage.getItem('ebny.profit.' + id) || '[]'); } catch (e) { return []; } }
+function noteProfit(id, v) {
+  const now = Date.now(); let h = profitHistory(id).filter(x => x && now - x.t < 15 * 60000);
+  if (!h.length || now - h[h.length - 1].t > 3000) h.push({ v: Number(v), t: now });
+  h = h.slice(-3);
+  try { localStorage.setItem('ebny.profit.' + id, JSON.stringify(h)); } catch (e) {}
+  return h;
+}
+function profitAvg(k) {
+  const v = Number(k.last_profit);
+  if (!v && !Number(k.peak_profit)) {
+    if (!refreshTimer) refreshTimer = setTimeout(() => { refreshTimer = null; load(); }, 7000);
+    return null;
+  }
+  const h = noteProfit(k.id, v);
+  return Math.round(h.reduce((a, x) => a + x.v, 0) / h.length);
+}
+function companyProfitTile() {
+  if (!S.companies.length) return `<b class="gold">${fmt(0)}</b>`;
+  const vals = S.companies.map(profitAvg);
+  if (vals.some(v => v === null)) return `<b class="mut">بيتحسب…</b>`;
+  const sum = vals.reduce((a, b) => a + b, 0);
+  return `<b class="${sum < 0 ? 'red' : 'gold'}">${fmt(sum)}</b>`;
+}
+function profitCell(k, cls = '') {
+  const a = profitAvg(k);
+  if (a === null) return `<b class="${cls} mut">بيتحسب…</b>`;
+  return `<b class="${cls} ${a < 0 ? 'red' : 'gold'}">${fmt(a)}</b>`;
+}
+
 
 function authView() {
   const reg = mode === 'register';
@@ -152,7 +224,7 @@ function home() {
   <p class="page-sub">أهم أرقامك وخطوتك التالية في مكان واحد.</p>
   <div class="kpis">
     <div class="kpi"><span class="mut">الرصيد المتاح</span><b class="${u.cash < 0 ? 'red' : 'gold'}">${fmt(u.cash)}</b><small>جنيه مصري</small></div>
-    <div class="kpi"><span class="mut">الربح في الساعة</span><b class="${profitHour < 0 ? 'red' : 'gold'}">${fmt(profitHour)}</b><small>إيراد − مصاريف − رواتب</small></div>
+    <div class="kpi"><span class="mut">الربح في الساعة</span>${companyProfitTile()}<small>إيراد − مصاريف − رواتب</small></div>
     <div class="kpi"><span class="mut">شركاتي</span><b>${S.companies.length}</b><small>أقصى عدد ${S.maxCompanies}</small></div>
     <div class="kpi"><span class="mut">صافي الثروة</span><b>${fmt(S.net)}</b><small>جنيه مصري</small></div>
   </div>
@@ -180,7 +252,7 @@ function companyCard(k) {
   const total = Object.values(k.staff || {}).reduce((a, b) => a + Number(b), 0);
   return `<div class="card"><h3>${esc(k.name)}</h3>
   <div class="mut">${esc(S.sectors[k.sector].name)} • مستوى ${k.level}/5 • ${fmt(total)} موظف • ${k.sites.branch} فرع • ${k.sites.factory} مصنع</div>
-  <div class="row"><span>ربح/ساعة</span><b class="${Number(k.last_profit) < 0 ? 'red' : 'gold'}">${fmt(k.last_profit)}</b></div>
+  <div class="row"><span>ربح/ساعة</span>${profitCell(k)}</div>
   <div class="row"><span>القيمة</span><b>${fmt(k.value)}</b></div>
   <button data-act="manage" data-id="${k.id}">إدارة الشركة</button></div>`;
 }
@@ -244,7 +316,7 @@ function manage() {
   return `<button class="sec" data-act="back">عودة إلى جميع الشركات</button>
   <div class="card"><h3>${esc(k.name)}</h3>
   <div class="mut">${esc(sec.name)} • مستوى ${k.level}/5</div>
-  <div class="row"><span>ربحك في الساعة</span><b class="${profit < 0 ? 'red' : 'gold'}">${fmt(profit)}</b></div>
+  <div class="row"><span>ربحك في الساعة</span>${profitCell(k)}</div>
   <div class="row"><span>فلوس محجوزة للطوارئ</span><b>${fmt(k.reserve)}</b></div>
   <div class="row"><span>أعلى ربح وصلك</span><b>${fmt(k.peak_profit)}</b></div>
   ${Number(k.equity_sold) > 0 ? `<div class="mut">مستثمرين: ${k.equity_sold}% • اتدفع لهم ${fmt(k.investor_paid)}</div>` : ''}</div>
@@ -526,6 +598,7 @@ function marketBoard() {
     <div class="mut">لسه مفيش شركة ليك، فمفيش سوق تحسب فيه. أول ما تفتح شركة هتلاقي منافسين بأسماء وكل واحد بياخد نصيب.</div>`;
   return `<h3 class="gold">السوق</h3>
   <div class="mut">كل مجال فيه منافسين بيكبروا لوحدهم. نصيبك من السوق هو اللي بيحدد إيرادك: كل ما حد يكبر، إنت بتاخد أقل على نفس الشغل.</div>
+  <div class="mut">النسبة اللي تحت كل اسم هي نصيبه من شغل المجال، مش أرباحه. لو نسبتك ٢٠٪ يبقى بتاخد خُمس الشغل في مجالك.</div>
   ${m.map(b => `<div class="card">
     <div class="row"><b>${esc(b.name)}</b><span class="mut">${b.rank ? 'مركزك ' + b.rank + ' من ' + b.of : ''}</span></div>
     <div class="${b.rank === 1 ? 'gold' : 'mut'}">${esc(b.summary || '')}</div>
@@ -793,6 +866,12 @@ function render() {
     <button class="sec" data-act="admas" data-id="0">رجوع لحسابي</button></div>` : '';
   const guide = (tab === 'home' || tab === 'adm' || tab === 'city' || (tab === 'co' && manageId)) ? '' : guideBar();
   app.innerHTML = asBar + (note ? `<div class="${note.ok ? 'toast' : 'alert'}">${esc(note.t)}</div>` : '') + guide + view();
+  let sheet = document.getElementById('allsec');
+  if (sheetOpen && S) { if (!sheet) { sheet = document.createElement('div'); sheet.id = 'allsec'; document.body.appendChild(sheet); } sheet.innerHTML = sheetView(); }
+  else if (sheet) sheet.innerHTML = '';
+  let tour = document.getElementById('tour');
+  if (tourStep !== null && S) { if (!tour) { tour = document.createElement('div'); tour.id = 'tour'; document.body.appendChild(tour); } tour.innerHTML = tourView(); }
+  else if (tour) tour.innerHTML = '';
   if (window.EBNY3D) window.EBNY3D.stop();
   if (tab === 'city') mount3d();
   let nav = document.querySelector('nav');
@@ -818,6 +897,16 @@ function render() {
   }).join('');
   const rest = T.filter(t => !groups.some(([, keys]) => keys.includes(t[0])));
   nav.innerHTML = grouped + rest.map(btn).join('');
+  // The bar scrolls on a phone, so the way to every section sits in the app bar
+  // where it is always visible, instead of covering the end of the bar.
+  const ab = document.querySelector('header.appbar');
+  if (ab && !document.getElementById('allsecBtn')) {
+    const b = document.createElement('button');
+    b.id = 'allsecBtn'; b.className = 'allsecbtn'; b.type = 'button';
+    b.setAttribute('data-act', 'allsec'); b.setAttribute('aria-label', 'كل الأقسام');
+    b.textContent = '☰';
+    ab.appendChild(b);
+  }
   const actBtn = nav.querySelector('button.on');
   if (actBtn && actBtn.scrollIntoView) { try { actBtn.scrollIntoView({ block: 'nearest', inline: 'center' }); } catch (e) {} }
   const cashEl = document.getElementById('appbarCash');
@@ -874,6 +963,11 @@ document.addEventListener('click', async e => {
     case 'manage': manageId = Number(d.id); note = null; return render();
     case 'back': manageId = null; note = null; return render();
     case 'hire2': return run(`/api/company/${d.id}/staff`, { role: d.role });
+    case 'allsec': sheetOpen = !sheetOpen; return render();
+    case 'closesheet': sheetOpen = false; return render();
+    case 'tournext': tourStep = Math.min(TOUR.length - 1, tourStep + 1); return render();
+    case 'tourback': tourStep = Math.max(0, tourStep - 1); return render();
+    case 'tourskip': case 'tourdone': try { localStorage.setItem(tourKey(), '1'); } catch (e) {} tourStep = null; return render();
     case 'focusco': { tab = 'co'; manageId = null; note = null; render();
       const i = document.querySelector('form[data-form="company"] input[name=name]');
       if (i) { i.scrollIntoView({ block: 'center' }); i.focus(); } return; }
