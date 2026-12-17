@@ -110,8 +110,18 @@ function nextStepOf() {
   const wage = fmt(S.rates.wage);
   if (!S.companies.length) return { n: 1, title: 'أسّس أول شركة', body: 'هذه خطوتك الأولى والوحيدة الآن. اختر مجالًا تستطيع تحمّل تكلفة تأسيسه، وستبدأ الشركة العمل والكسب حتى أثناء غيابك.', cta: 'تأسيس أول شركة', tab: 'co' };
   if (staffTotal === 0) return { n: 2, title: 'وظّف أول موظف', body: `شركتك قائمة بلا فريق. كل موظف يرفع إيرادك، وراتبه ${wage} ج.م في الساعة يُخصم تلقائيًا، فتابع أثره في «الربح في الساعة» بعد التوظيف.`, cta: 'الذهاب إلى شركاتي', tab: 'co' };
-  if (profitHour < 0) return { n: 3, title: 'أوقف الخسارة: اضبط السعر والإعلان', body: `ربحك في الساعة الآن ${fmt(profitHour)} ج.م، أي أن المصاريف أكبر من الإيراد. افتح إدارة الشركة وارفع السعر قليلًا أو خفّض الإعلان حتى يعود الرقم موجبًا.`, cta: 'إدارة الشركة', tab: 'co' };
+  if (profitHour < 0) return { n: 3, title: 'أوقف الخسارة: قلل المصاريف', body: `ربحك في الساعة الآن ${fmt(profitHour)} ج.م. المصاريف الثابتة مضروبة في التضخم ×${Number(S.econ.inflation).toFixed(2)}، فالإيجار والرواتب بياكلوا الإيراد. افتح إدارة الشركة وقلل الإعلان الأول، وشوف الرقم.`, cta: 'إدارة الشركة', tab: 'co' };
   return { n: 4, title: 'نافس في السوق', body: 'شركتك تكسب الآن. راقب نصيبك من السوق مقابل المنافسين: كل ما كبر منافس، أخذ من إيرادك على نفس الشغل.', cta: 'عرض السوق والمنافسين', tab: 'souq' };
+}
+
+// The button that carries out the next step, wherever it is shown.
+function nextStepBtn(cls = '') {
+  const g = nextStepOf();
+  const first = S.companies[0];
+  if (g.n === 1) return `<button class="${cls}" data-act="focusco">${g.cta}</button>`;
+  if (g.n === 2 && first) return `<button class="${cls}" data-act="manage" data-id="${first.id}">إدارة الشركة والتوظيف</button>`;
+  if (g.n === 3 && first) return `<button class="${cls}" data-act="manage" data-id="${first.id}">إدارة الشركة</button>`;
+  return `<button class="${cls}" data-tab="${g.tab}">${g.cta}</button>`;
 }
 
 // The same next step, shown above every tab that is not the dashboard, so a
@@ -120,7 +130,7 @@ function guideBar() {
   const g = nextStepOf();
   return `<div class="card guide"><div class="row"><b><span class="step-no">${g.n}</span>خطوتك التالية: ${g.title}</b></div>
   <div class="mut">${g.body}</div>
-  <button data-tab="${g.tab}">${g.cta}</button></div>`;
+  ${nextStepBtn()}</div>`;
 }
 
 function home() {
@@ -142,8 +152,8 @@ function home() {
   <p class="page-sub">أهم أرقامك وخطوتك التالية في مكان واحد.</p>
   <div class="kpis">
     <div class="kpi"><span class="mut">الرصيد المتاح</span><b class="${u.cash < 0 ? 'red' : 'gold'}">${fmt(u.cash)}</b><small>جنيه مصري</small></div>
-    <div class="kpi"><span class="mut">الربح في الساعة</span><b class="${profitHour < 0 ? 'red' : 'gold'}">${fmt(profitHour)}</b><small>من جميع شركاتك</small></div>
-    <div class="kpi"><span class="mut">شركاتي</span><b>${S.companies.length}</b><small>من ${S.maxCompanies} كحد أقصى</small></div>
+    <div class="kpi"><span class="mut">الربح في الساعة</span><b class="${profitHour < 0 ? 'red' : 'gold'}">${fmt(profitHour)}</b><small>إيراد − مصاريف − رواتب</small></div>
+    <div class="kpi"><span class="mut">شركاتي</span><b>${S.companies.length}</b><small>أقصى عدد ${S.maxCompanies}</small></div>
     <div class="kpi"><span class="mut">صافي الثروة</span><b>${fmt(S.net)}</b><small>جنيه مصري</small></div>
   </div>
   <div class="card next-step"><h3><span class="step-no">${nextStep.n}</span>خطوتك التالية: ${nextStep.title}</h3>
@@ -153,28 +163,17 @@ function home() {
       <li class="${staffTotal ? 'done' : ''}"><span class="n">${staffTotal ? '✓' : '2'}</span><span>توظيف فريق</span></li>
       <li><span class="n">3</span><span>ضبط السعر والإعلان ومنافسة السوق</span></li>
     </ol>
-    <button class="primary-cta" data-tab="${nextStep.tab}">${nextStep.cta}</button></div>
+    ${nextStepBtn('primary-cta')}</div>
   <div class="card mood ${esc(S.mood.key)}"><div>${esc(S.mood.line)}</div></div>
 
   <div class="card"><div class="row"><span class="mut">المستوى: ${esc(u.levelName)}</span><span class="mut">الخبرة ${fmt(u.xp)}${u.levelTo ? ' / ' + fmt(u.levelTo) : ''}</span></div>
   <div class="bar"><i style="width:${pct}%"></i></div>
-  <div class="row"><span class="mut">قيمة الشركات</span><b>${fmt(bookValue)} ج.م</b></div>
-  <div class="row"><span class="mut">الثقة</span><b class="${u.trust < 40 ? 'red' : 'gold'}">${Number(u.trust).toFixed(1)} من 100</b></div></div>
-
-  <h3 class="gold">أقسام اللعبة</h3>
-  <div class="grid">${tiles.map(([t, label, sub]) => `<button class="gbtn" data-tab="${t}">${esc(label)}<span class="mut">${esc(sub)}</span></button>`).join('')}</div>
-
-  <div class="card"><h3>📈 الخبرة (XP)</h3>
-  <div class="row"><span>إجمالي الخبرة</span><b class="gold">${fmt(u.xp)}</b></div>
-  <div class="mut">الخبرة بتزيد كل ثانية حسب حجم شركاتك وأصولك. الخبرة بتفتح مستويات، والمستوى بيفتح شركات وموظفين أكتر.</div></div>
-
-  <div class="card"><h3>🤝 الثقة</h3>
-  <div class="row"><span>الثقة</span><b class="${u.trust < 40 ? 'red' : 'gold'}">${Number(u.trust).toFixed(1)} من 100</b></div>
+  <div class="row"><span class="mut">الثقة</span><b class="${u.trust < 40 ? 'red' : 'gold'}">${Number(u.trust).toFixed(1)} من 100</b></div>
   <div class="bar"><i style="width:${Number(u.trust)}%"></i></div>
-  <div class="mut">الثقة منفصلة عن الخبرة. بتزيد مع الأرباح المستمرة وبتقع مع الخسارة والرصيد السالب. المستثمرين بيدفعوا أكتر لمين بيثقوا فيه، وفائدة السلفة ${(Number(r.loanRate) * 100).toFixed(1)}% في الساعة × ${(1.5 - Number(u.trust) / 100).toFixed(2)} حسب ثقتك.</div></div>
+  <div class="mut">الخبرة تفتح مستويات وشركات أكثر. الثقة بتزيد مع الربح وبتقل مع الخسارة، والمستثمرين بيدفعوا أكتر لمين بيثقوا فيه.</div></div>
 
   ${e.crisis_name ? `<div class="alert">⚠️ أزمة: ${esc(e.crisis_name)} (الإيرادات أقل لكل الشركات)</div>` : ''}
-  <div class="card"><div class="mut">التضخم: ×${Number(e.inflation).toFixed(3)} • اللعبة بتشتغل بالوقت الحقيقي: الإيرادات والمصاريف بتتحسب بالساعة على السيرفر، حتى وإنت مش موجود. أقصى تعويض للغياب ${r.maxOfflineHours} ساعة. المرتب ${fmt(r.wage)}/ساعة، والمعيشة ${fmt(r.living)}/ساعة.</div></div>`;
+  <div class="card"><div class="mut">اللعبة بتشتغل بالوقت الحقيقي: شركتك بتكسب وتصرف كل ساعة حتى وإنت مش موجود. لو غبت، بتلاقي ملخص اللي حصل.</div></div>`;
 }
 
 function companyCard(k) {
@@ -212,8 +211,31 @@ function manage() {
   const staff = k.staff || {};
   const total = Object.values(staff).reduce((a, b) => a + Number(b), 0);
   const price = Number(k.price_index) || 1;
-  const vol = Math.max(0.35, 1 + sec.elastic * (1 - price));
-  const rows = Object.entries(S.roles).map(([role, r]) => {
+  const profit = Number(k.last_profit);
+  const roles = Object.entries(S.roles);
+  const firstRole = roles[0];
+  let act;
+  if (!total) act = {
+    title: 'وظّف أول موظف',
+    body: `من غير فريق الشركة مش هتكسب. أول ${firstRole[1].name} بيتدفع له ${fmt(firstRole[1].hire)} مرة واحدة و${fmt(firstRole[1].salary)} كل ساعة.`,
+    btn: `<button data-act="hire2" data-id="${k.id}" data-role="${firstRole[0]}">وظّف ${firstRole[1].name} (${fmt(firstRole[1].hire)})</button>`
+  };
+  else if (profit < 0) act = {
+    title: 'أوقف الخسارة',
+    body: `بتخسر ${fmt(Math.abs(profit))} في الساعة. المصاريف الثابتة (الإيجار والرواتب) مضروبة في التضخم ×${Number(S.econ.inflation).toFixed(2)}${Number(k.ad_spend) > 0 ? `، وإنت بتدفع ${fmt(k.ad_spend)} إعلان كل ساعة` : ''}. الإعلان هو المصروف اللي تقدر تتحكم فيه بالكامل: قلله أو وقفه، وشوف الرقم.`,
+    btn: `<button data-act="openprice">اضبط الإعلان والسعر</button>`
+  };
+  else if (profit === 0) act = {
+    title: 'خلّي الشركة تكسب',
+    body: 'الشركة شغالة. الرقم ده بيتحسب كل ثانية على السيرفر، فاستنى لحظات وحدّث الصفحة. لو فضل صفر، زوّد موظف أو أعلن شوية عشان الإيراد يزيد.',
+    btn: `<button data-act="openprice">اضبط السعر والإعلان</button>`
+  };
+  else act = {
+    title: 'شركتك بتكسب',
+    body: `ربحك ${fmt(profit)} في الساعة. كل موظف أو فرع جديد بيزوده، وشوف نصيبك من السوق مقابل المنافسين.`,
+    btn: `<button class="sec" data-tab="souq">شوف المنافسين</button>`
+  };
+  const rows = roles.map(([role, r]) => {
     const n = Number(staff[role] || 0);
     return `<div class="row staff"><span>${esc(r.name)} ×${n}<br><span class="mut">${esc(r.note)} • ${fmt(r.salary)}/ساعة</span></span>
       <span class="nowrap"><button class="sec" data-act="fire" data-id="${k.id}" data-role="${role}" ${n ? '' : 'disabled'}>−</button>
@@ -222,29 +244,29 @@ function manage() {
   return `<button class="sec" data-act="back">عودة إلى جميع الشركات</button>
   <div class="card"><h3>${esc(k.name)}</h3>
   <div class="mut">${esc(sec.name)} • مستوى ${k.level}/5</div>
-  <div class="row"><span>ربح/ساعة</span><b class="${Number(k.last_profit) < 0 ? 'red' : 'gold'}">${fmt(k.last_profit)}</b></div>
-  <div class="row"><span>احتياطي</span><b>${fmt(k.reserve)}</b></div>
-  <div class="row"><span>أعلى ربح/ساعة</span><b>${fmt(k.peak_profit)}</b></div>
+  <div class="row"><span>ربحك في الساعة</span><b class="${profit < 0 ? 'red' : 'gold'}">${fmt(profit)}</b></div>
+  <div class="row"><span>فلوس محجوزة للطوارئ</span><b>${fmt(k.reserve)}</b></div>
+  <div class="row"><span>أعلى ربح وصلك</span><b>${fmt(k.peak_profit)}</b></div>
   ${Number(k.equity_sold) > 0 ? `<div class="mut">مستثمرين: ${k.equity_sold}% • اتدفع لهم ${fmt(k.investor_paid)}</div>` : ''}</div>
 
-  <div class="card"><h3>السعر</h3>
-  <div class="mut">سعر السوق ×1.00. لما ترفع السعر الناس بتقل: الإيراد المتوقع دلوقتي ×${(price * vol).toFixed(2)} والطلب ×${vol.toFixed(2)}.</div>
-  <form data-form="price" data-id="${k.id}"><input name="price" type="number" step="0.05" min="${S.priceMin}" max="${S.priceMax}" value="${price}"><button>حدّد السعر</button></form></div>
-
-  <div class="card"><h3>الإعلان</h3>
-  <div class="mut">بتدفع كل ساعة، وأول جنيه بيجيب أكتر من الأخير. أقصى ${fmt(sec.rev * S.maxAds)} في الساعة.</div>
-  <form data-form="ads" data-id="${k.id}"><input name="spend" type="number" min="0" max="${Math.round(sec.rev * S.maxAds)}" step="50" value="${Math.round(Number(k.ad_spend))}"><button>حفظ الإعلان</button></form></div>
+  <div class="card guide"><div class="row"><b><span class="step-no">•</span>خطوتك التالية: ${act.title}</b></div>
+  <div class="mut">${act.body}</div>${act.btn}</div>
 
   <div class="card"><h3>الفريق (${total}/${S.staffCap * k.level})</h3>${rows}</div>
 
-  <div class="card"><h3>الفروع والمصانع</h3>
+  <details class="card price"><summary>السعر والإعلان</summary>
+  <div class="mut">سعرك دلوقتي ×${price.toFixed(2)} من سعر السوق. كل ما ترفع السعر، الطلب يقل.</div>
+  <form data-form="price" data-id="${k.id}"><input name="price" type="number" step="0.05" min="${S.priceMin}" max="${S.priceMax}" value="${price}"><button>حدّد السعر</button></form>
+  <div class="mut">الإعلان بتدفعه كل ساعة عشان تجيب عملاء. أقصى مبلغ ${fmt(sec.rev * S.maxAds)} في الساعة.</div>
+  <form data-form="ads" data-id="${k.id}"><input name="spend" type="number" min="0" max="${Math.round(sec.rev * S.maxAds)}" step="50" value="${Math.round(Number(k.ad_spend))}"><button>حفظ الإعلان</button></form></details>
+
+  <details class="card grow"><summary>الفروع والمصانع والتطوير</summary>
   <div class="row"><span>فروع: ${k.sites.branch}/${2 * k.level}<br><span class="mut">أول فرع +40% إيراد وكل واحد بعده أقل • إيجار ${fmt(S.branchRent)}/ساعة</span></span>
   <button data-act="site" data-id="${k.id}" data-kind="branch">فرع (${fmt(Math.round(sec.setup * S.branchSetup))})</button></div>
   <div class="row"><span>مصانع: ${k.sites.factory}/${k.level}<br><span class="mut">بتقلل تكلفة الخامات • صيانة ${fmt(S.factoryUpkeep)}/ساعة</span></span>
-  <button data-act="site" data-id="${k.id}" data-kind="factory">مصنع (${fmt(Math.round(sec.setup * S.factorySetup))})</button></div></div>
-
-  <div class="card"><button data-act="upgrade" data-id="${k.id}">تطوير الشركة (${fmt(sec.setup * k.level * S.rates.upgradeMult)})</button>
-  <button class="danger" data-act="sellco" data-id="${k.id}">بيع الشركة</button></div>`;
+  <button data-act="site" data-id="${k.id}" data-kind="factory">مصنع (${fmt(Math.round(sec.setup * S.factorySetup))})</button></div>
+  <div class="row"><button data-act="upgrade" data-id="${k.id}">تطوير الشركة (${fmt(sec.setup * k.level * S.rates.upgradeMult)})</button>
+  <button class="danger" data-act="sellco" data-id="${k.id}">بيع الشركة</button></div></details>`;
 }
 
 function assets() {
@@ -769,7 +791,7 @@ function render() {
   const view = T.find(t => t[0] === tab)[2];
   const asBar = S.actingAs ? `<div class="toast">انت بتتصرف كـ <b>${esc(S.actingAs.username)}</b> (#${S.actingAs.id})
     <button class="sec" data-act="admas" data-id="0">رجوع لحسابي</button></div>` : '';
-  const guide = (tab === 'home' || tab === 'adm' || tab === 'city') ? '' : guideBar();
+  const guide = (tab === 'home' || tab === 'adm' || tab === 'city' || (tab === 'co' && manageId)) ? '' : guideBar();
   app.innerHTML = asBar + (note ? `<div class="${note.ok ? 'toast' : 'alert'}">${esc(note.t)}</div>` : '') + guide + view();
   if (window.EBNY3D) window.EBNY3D.stop();
   if (tab === 'city') mount3d();
@@ -852,6 +874,10 @@ document.addEventListener('click', async e => {
     case 'manage': manageId = Number(d.id); note = null; return render();
     case 'back': manageId = null; note = null; return render();
     case 'hire2': return run(`/api/company/${d.id}/staff`, { role: d.role });
+    case 'focusco': { tab = 'co'; manageId = null; note = null; render();
+      const i = document.querySelector('form[data-form="company"] input[name=name]');
+      if (i) { i.scrollIntoView({ block: 'center' }); i.focus(); } return; }
+    case 'openprice': { const x = document.querySelector('details.price'); if (x) { x.open = true; x.scrollIntoView({ block: 'start' }); } return; }
     case 'fire': return run(`/api/company/${d.id}/staff/fire`, { role: d.role });
     case 'site': return run(`/api/company/${d.id}/site`, { kind: d.kind });
     case 'upgrade': return run(`/api/company/${d.id}/upgrade`, {});

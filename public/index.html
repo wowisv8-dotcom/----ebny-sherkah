@@ -116,6 +116,11 @@ input,select,textarea{min-height:46px;border-radius:11px;font-family:inherit}
 .guide .row{margin-bottom:6px}
 .guide .step-no{display:inline-grid;place-items:center;width:28px;height:28px;border-radius:50%;background:var(--gold);color:#111;font-weight:900;margin-inline-end:8px;vertical-align:middle}
 nav button.locked{opacity:.5}
+details.card>summary{cursor:pointer;font-weight:800;color:var(--gold);font-size:17px;list-style:none;display:flex;justify-content:space-between;align-items:center}
+details.card>summary::-webkit-details-marker{display:none}
+details.card>summary::after{content:'▾';color:var(--mut)}
+details[open].card>summary::after{content:'▴'}
+details.card>summary+*{margin-top:10px}
 @media(prefers-reduced-motion:reduce){nav{transition:none}}
 
 </style>
