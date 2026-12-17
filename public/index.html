@@ -73,6 +73,7 @@ body{font-family:"Cairo",Tahoma,Arial,sans-serif;font-size:16px}
 .appbar-cash{margin-inline-start:auto;text-align:end;font-size:13px;color:var(--mut)}
 .appbar-cash b{display:block;color:var(--gold);font-size:17px}
 .topdock{position:sticky;top:0;z-index:20;background:#0d120f}
+.topdock::after{content:'';position:absolute;left:0;bottom:0;width:34px;height:49px;background:linear-gradient(to left,#0d120f 30%,#0d120f00);pointer-events:none}
 .topdock .appbar{position:static}
 nav{display:flex;flex-direction:row;align-items:center;gap:4px;padding:4px 10px;background:#0d120fee;backdrop-filter:blur(10px);border-bottom:1px solid var(--line);overflow-x:auto;overflow-y:hidden;scrollbar-width:none;-webkit-overflow-scrolling:touch}
 nav::-webkit-scrollbar{display:none}
@@ -126,10 +127,10 @@ details.card>summary+*{margin-top:10px}
 .sheet{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:14px;width:100%;max-width:420px;max-height:78vh;overflow:auto}
 .sheet .sgroup{color:var(--mut);font-size:12px;font-weight:800;margin:12px 0 4px}
 .sheet button{display:block;width:100%;text-align:start;margin:6px 0}
-.sheet button.on{background:var(--gold);color:#111}
+.sheet button.on{background:var(--gold);color:#111;border:0;font-weight:800}
 .tourwrap{position:fixed;inset:0;background:#000d;z-index:50;display:grid;place-items:center;padding:16px}
 .tourcard{background:var(--card);border:1.5px solid var(--gold);border-radius:20px;max-width:430px;width:100%;padding:22px 18px;text-align:center}
-.tourcard .ticon{font-size:44px;display:block;margin-bottom:6px}
+.tourcard .ticon{display:inline-grid;place-items:center;width:52px;height:52px;border-radius:50%;background:var(--gold);color:#111;font-size:24px;font-weight:900;margin:0 auto 10px}
 .tourcard h2{color:var(--gold);margin:0 0 8px;font-size:22px}
 .tourcard p{margin:0 0 14px;font-size:16px}
 .tourcard .dots{display:flex;gap:6px;justify-content:center;margin-bottom:14px}
