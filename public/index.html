@@ -70,8 +70,21 @@ body{font-family:"Cairo",Tahoma,Arial,sans-serif;font-size:16px}
 .brand{display:flex;flex-direction:column;line-height:1.25}
 .brand b{color:var(--gold);font-size:20px}
 .brand small{color:var(--mut);font-size:12px}
-.appbar-cash{margin-inline-start:auto;text-align:end;font-size:13px;color:var(--mut)}
-.appbar-cash b{display:block;color:var(--gold);font-size:17px}
+.appbar-cash{margin-inline-start:auto;display:flex;gap:10px;align-items:flex-end;text-align:center;font-size:11px;color:var(--mut)}
+.appbar-cash span{display:flex;flex-direction:column;line-height:1.15}
+.appbar-cash small{font-size:11px;color:var(--mut)}
+.appbar-cash b{color:var(--gold);font-size:15px}
+@media(max-width:430px){
+  .appbar{flex-wrap:wrap;row-gap:6px;padding:8px 12px}
+  .brand small{display:none}
+  .brand{flex:1 1 auto}
+  .appbar-cash{order:3;flex:1 0 100%;justify-content:space-between;margin-inline-start:0;border-top:1px solid var(--line);padding-top:6px}
+  .appbar-cash small{font-size:11px}
+  .appbar-cash b{font-size:15px}
+}
+.empty{text-align:center;border:1.5px dashed var(--line);border-radius:16px;padding:20px 14px;margin:12px 0;background:#101613}
+.empty b{display:block;color:var(--gold);font-size:18px;margin-bottom:6px}
+.empty p{margin:0 0 10px}
 .topdock{position:sticky;top:0;z-index:20;background:#0d120f}
 .topdock::after{content:'';position:absolute;left:0;bottom:0;width:34px;height:49px;background:linear-gradient(to left,#0d120f 30%,#0d120f00);pointer-events:none}
 .topdock .appbar{position:static}

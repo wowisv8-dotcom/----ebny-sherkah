@@ -60,9 +60,10 @@ function maybeStartTour() {
   tourStep = 0;
 }
 const TOUR = [
-  { icon: '١', title: 'دي لعبة إدارة شركة', body: 'عندك ٥٠ ألف جنيه. هدفك إنك تبني شركة بتكسب فلوس، وتكبر واحدة واحدة. اللعبة شغالة بالوقت الحقيقي: شركتك بتكسب وتصرف حتى وإنت مش موجود.' },
-  { icon: '٢', title: 'الشريط اللي فوق', body: 'فيه كل أقسام اللعبة على سطر واحد. على الموبايل اسحبه يمين وشمال، أو دوس «كل الأقسام» وتلاقي كل حاجة مرة واحدة.' },
-  { icon: '٣', title: 'مش محتاج تحفظ حاجة', body: 'في كل صفحة هتلاقي «خطوتك التالية» بزر واحد. دوس عليه وبس، واللعبة هتمشي معاك خطوة خطوة لحد ما شركتك تكسب.' }
+  { icon: '١', title: 'أهلًا بيك في ابني شركة', body: 'هدفك بسيط: تبني شركة وتكسب منها. معاك ٥٠ ألف جنيه تبدأ بيهم، وشركتك بتشتغل وبتكسب حتى وإنت مش موجود.' },
+  { icon: '٢', title: 'خطوة واحدة في كل مرة', body: 'في الرئيسية هتلاقي «خطوتك التالية» وزر كبير بيوديك للمكان الصح. وفي باقي الشاشات نفس الخطوة ظاهرة فوق. امشِ وراها ومش هتتوه.' },
+  { icon: '٣', title: 'أرقامك دايمًا قدامك', body: 'فوق على طول: رصيدك، وبتكسب ولا بتخسر في الساعة، وعدد شركاتك. الربح = إيراد ناقص مرتبات ومصاريف.' },
+  { icon: '٤', title: 'ابدأ دلوقتي', body: 'أول خطوة: أسّس أول شركة، وبعدها عيّن موظف وظبط السعر. الأقسام المتقدمة موجودة في ☰ «كل الأقسام» فوق لما تكبر.' }
 ];
 function tourView() {
   const t = TOUR[tourStep];
@@ -245,10 +246,15 @@ function home() {
   <div class="bar"><i style="width:${Number(u.trust)}%"></i></div>
   <div class="mut">الخبرة تفتح مستويات وشركات أكثر. الثقة بتزيد مع الربح وبتقل مع الخسارة، والمستثمرين بيدفعوا أكتر لمين بيثقوا فيه.</div></div>
 
-  ${e.crisis_name ? `<div class="alert">⚠️ أزمة: ${esc(e.crisis_name)} (الإيرادات أقل لكل الشركات)</div>` : ''}
+  ${e.crisis_name ? `<div class="alert">⚠️ أزمة: ${esc(e.crisis_name)} — بتقلل إيراد كل الشركات بنسبة ${Math.round((1 - Number(e.crisis_factor || 1)) * 100)}% لحد ما تخلص.</div>` : ''}
+  <div class="card"><div class="row"><span class="mut">التضخم</span><b>×${Number(e.inflation).toFixed(2)}</b></div>
+  <div class="mut">التضخم بيضرب مصاريفك (الإيجار والمرتبات والمعيشة) مش إيرادك. كل ما يزيد، نفس الشغل بيكلفك أكتر، وده اللي بيخلي الشركة الصغيرة تخسر في الأول.</div></div>
   <div class="card"><div class="mut">اللعبة بتشتغل بالوقت الحقيقي: شركتك بتكسب وتصرف كل ساعة حتى وإنت مش موجود. لو غبت، بتلاقي ملخص اللي حصل.</div></div>`;
 }
 
+function emptyCard(title, body, label, act) {
+  return `<div class="empty"><b>${title}</b><p class="mut">${body}</p>${label ? `<button class="sec" ${act}>${label}</button>` : ''}</div>`;
+}
 function companyCard(k) {
   const total = Object.values(k.staff || {}).reduce((a, b) => a + Number(b), 0);
   return `<div class="card"><h3>${esc(k.name)}</h3>
@@ -274,7 +280,7 @@ function companies() {
   ${hint}
   <form data-form="company"><input name="name" placeholder="اسم الشركة" required maxlength="40"><select name="sector">${opts}</select><button>تأسيس</button></form>
   <div class="mut">تعمل الشركة التي تؤسسها أثناء غيابك وتكسب طوال تلك الفترة. تُخصم تكلفة التأسيس مرة واحدة.</div></div>
-  ${S.companies.map(companyCard).join('') || '<div class="mut">لا توجد شركات بعد. ابدأ بشركة صغيرة.</div>'}`;
+  ${S.companies.map(companyCard).join('') || emptyCard('لسه مفيش شركة', 'أسّس أول شركة من الفورم اللي تحت، وابدأ بالمجال الأرخص عشان يفضل معاك فلوس تشتغل بيها.', 'روح للفورم', 'data-act="focusco"')}`;
 }
 
 function manage() {
@@ -350,13 +356,13 @@ function assets() {
   ${k === 'villa' && !hasRent ? `<button class="sec" data-act="rent">إيجار (${fmt(c.rent)}/ساعة)</button>` : ''}</div>`).join('');
   const mine = S.assets.map(a => `<div class="row card"><span>${esc(S.catalog[a.kind].name)} (${a.mode === 'rent' ? 'إيجار' : 'ملك'})</span>
   <button class="sec" data-act="sellasset" data-id="${a.id}">${a.mode === 'rent' ? 'إلغاء الإيجار' : 'بيع (75%)'}</button></div>`).join('');
-  return `<h3 class="gold">أصولي</h3>${mine || '<div class="mut">مفيش أصول لسه</div>'}<h3 class="gold">السوق</h3>${cat}`;
+  return `<h3 class="gold">أصولي</h3>${mine || emptyCard('مفيش أصول لسه', 'الأصول بتزوّد ثروتك وبتقلل مصاريفك. ابدأ بأرخص واحدة من السوق تحت.', 'شوف شركاتي', 'data-tab="co"')}<h3 class="gold">السوق</h3>${cat}`;
 }
 
 function news() {
   const items = S.news.length ? S.news.map(n => `<div class="card news ${n.read ? '' : 'unread'} ${esc(n.tone)}">
     <div class="row"><b>${esc(n.title)}</b><span class="mut">${n.read ? '' : 'جديد'}</span></div>
-    <div>${esc(n.body)}</div></div>`).join('') : '<div class="mut">مفيش أخبار لسه. أول ما يحصل حاجة تستاهل، هتلاقيها هنا.</div>';
+    <div>${esc(n.body)}</div></div>`).join('') : emptyCard('مفيش أخبار لسه', 'أول ما يحصل حاجة تستاهل في شركتك، هتلاقيها هنا.', 'ارجع للرئيسية', 'data-tab="home"');
   const done = S.achievements.filter(a => a.unlocked).length;
   const achs = S.achievements.map(a => `<div class="ach ${a.unlocked ? 'on' : ''}">
     <b>${a.unlocked ? '🏆' : '🔒'} ${esc(a.name)}</b>
@@ -397,7 +403,7 @@ function market() {
     ${x.breaches ? `<div class="red">تأخير في الالتزام: ${x.breaches}/3</div>` : ''}</div>`;
   return `<h3 class="gold">فرص السوق</h3>
   <div class="mut">عروض بتيجي من شركات ومستثمرين. كل عرض ليه مكسب ومخاطرة، والرفض مجاني.</div>
-  ${open.length ? open.map(card).join('') : '<div class="mut">مفيش عروض مفتوحة دلوقتي. بتوصل مع الوقت.</div>'}
+  ${open.length ? open.map(card).join('') : emptyCard('مفيش عروض مفتوحة دلوقتي', 'العروض بتيجي مع الوقت. تقدر تشتغل على شركتك لحد ما يوصل عرض.', 'شوف شركاتي', 'data-tab="co"')}
   ${live.length ? `<h3 class="gold">عقود شغالة</h3>${live.map(ct).join('')}` : ''}
   ${past.length ? `<h3 class="gold">عروض سابقة</h3>${past.slice(0, 6).map(p => `<div class="row card"><span>${esc(p.title)}<br><span class="mut">${esc(termsLine(p.terms))}</span></span><span class="mut">${p.status === 'accepted' ? 'اتقبل' : p.status === 'declined' ? 'مرفوض' : p.status === 'expired' ? 'انتهى' : p.status}</span></div>`).join('')}` : ''}`;
 }
@@ -546,6 +552,9 @@ function settings() {
   <button data-act="setmode" data-mode="${on ? '2d' : '3d'}">${on ? 'رجّعني للإدارة' : 'فعّل وضع المدينة'}</button></div></div>
   ${distributionCard()}
   ${ledger()}
+  <div class="card"><h3>الشرح السريع</h3>
+    <div class="mut">نفس الشرح اللي ظهر أول ما دخلت اللعبة، في أربع خطوات.</div>
+    <button class="sec" data-act="tourreplay">شغّل الشرح تاني</button></div>
   <div class="card"><h3>الصوت</h3>
     <div class="mut">صوت اللعبة بيتكلم بالمصري. بيتشغّل بعد أول لمسة منك، ومش بيتكرر أكتر من ٢٠ مرة، ومش بيشتغل وإنت في صفقة.</div>
     <button class="sec" data-act="voicetoggle">${VOICE.muted ? 'شغّل الصوت' : 'اكتم الصوت'}</button></div>
@@ -913,7 +922,14 @@ function render() {
   const actBtn = nav.querySelector('button.on');
   if (actBtn && actBtn.scrollIntoView) { try { actBtn.scrollIntoView({ block: 'nearest', inline: 'center' }); } catch (e) {} }
   const cashEl = document.getElementById('appbarCash');
-  if (cashEl) cashEl.innerHTML = `الرصيد<b>${fmt(S.user.cash)} ج.م</b>`;
+  if (cashEl) {
+    const avgs = S.companies.map(profitAvg);
+    const hourly = avgs.length && avgs.every(v => v !== null) ? avgs.reduce((a, b) => a + b, 0)
+      : S.companies.reduce((sum, k) => sum + Number(k.last_profit || 0), 0);
+    cashEl.innerHTML = `<span><small>الرصيد</small><b>${fmt(S.user.cash)}</b></span>`
+      + `<span><small>في الساعة</small><b class="${hourly < 0 ? 'red' : 'gold'}">${fmt(hourly)}</b></span>`
+      + `<span><small>شركاتي</small><b>${fmt(S.companies.length)}</b></span>`;
+  }
 }
 
 document.addEventListener('change', e => {
@@ -966,6 +982,7 @@ document.addEventListener('click', async e => {
     case 'manage': manageId = Number(d.id); note = null; return render();
     case 'back': manageId = null; note = null; return render();
     case 'hire2': return run(`/api/company/${d.id}/staff`, { role: d.role });
+    case 'tourreplay': tourStep = 0; return render();
     case 'allsec': sheetOpen = !sheetOpen; return render();
     case 'closesheet': sheetOpen = false; return render();
     case 'tournext': tourStep = Math.min(TOUR.length - 1, tourStep + 1); return render();
