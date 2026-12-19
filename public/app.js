@@ -47,7 +47,8 @@ async function run(url, body) {
   } catch (e) { note = { ok: false, t: e.message }; }
   render();
 }
-async function load() { try { S = (await api('/api/state')).state; } catch { S = null; } maybeStartTour(); render(); }
+let booted = false;
+async function load() { try { S = (await api('/api/state')).state; } catch { S = null; } booted = true; maybeStartTour(); render(); }
 
 // ---------- first run: tour, section sheet, readable profit ----------
 let tourStep = null, sheetOpen = false, refreshTimer = null;
@@ -225,7 +226,7 @@ function home() {
   <div class="kpis">
     <div class="kpi"><span class="mut">الرصيد المتاح</span><b class="${u.cash < 0 ? 'red' : 'gold'}">${fmt(u.cash)}</b><small>جنيه مصري</small></div>
     <div class="kpi"><span class="mut">الربح في الساعة</span>${companyProfitTile()}<small>إيراد − مصاريف − رواتب</small></div>
-    <div class="kpi"><span class="mut">شركاتي</span><b>${S.companies.length}</b><small>أقصى عدد ${S.maxCompanies}</small></div>
+    <div class="kpi"><span class="mut">شركاتي</span><b>${fmt(S.companies.length)}</b><small>أقصى عدد ${fmt(S.maxCompanies)}</small></div>
     <div class="kpi"><span class="mut">صافي الثروة</span><b>${fmt(S.net)}</b><small>جنيه مصري</small></div>
   </div>
   <div class="card next-step"><h3><span class="step-no">${nextStep.n}</span>خطوتك التالية: ${nextStep.title}</h3>
@@ -317,8 +318,8 @@ function manage() {
   <div class="card"><h3>${esc(k.name)}</h3>
   <div class="mut">${esc(sec.name)} • مستوى ${k.level}/5</div>
   <div class="row"><span>ربحك في الساعة</span>${profitCell(k)}</div>
-  <div class="row"><span>فلوس محجوزة للطوارئ</span><b>${fmt(k.reserve)}</b></div>
-  <div class="row"><span>أعلى ربح وصلك</span><b>${fmt(k.peak_profit)}</b></div>
+  <div class="row"><span>فلوس محجوزة للطوارئ</span><b>${fmt(k.reserve)} ج.م</b></div>
+  <div class="row"><span>أعلى ربح وصلك</span><b>${Number(k.peak_profit) ? fmt(k.peak_profit) + ' في الساعة' : 'لسه مفيش'}</b></div>
   ${Number(k.equity_sold) > 0 ? `<div class="mut">مستثمرين: ${k.equity_sold}% • اتدفع لهم ${fmt(k.investor_paid)}</div>` : ''}</div>
 
   <div class="card guide"><div class="row"><b><span class="step-no">•</span>خطوتك التالية: ${act.title}</b></div>
@@ -857,6 +858,8 @@ function voiceScan() {
 }
 
 function render() {
+  if (!S && !booted) { app.innerHTML = `<div class="boot"><b>ابني شركة</b><p>بنجهّز حسابك…</p><p class="mut">لحظات وهتلاقي نفسك جوه اللعبة.</p></div>`;
+    document.querySelector('nav')?.remove(); return; }
   if (!S) { app.innerHTML = authView(); document.querySelector('nav')?.remove(); document.body.classList.remove('menu-open');
     const cashEl = document.getElementById('appbarCash'); if (cashEl) cashEl.innerHTML = ''; return; }
   const T = tabs();
