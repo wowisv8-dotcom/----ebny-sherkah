@@ -123,6 +123,27 @@ function profitCell(k, cls = '') {
 }
 
 
+
+// A pasted address can arrive with quotes, spaces or invisible direction marks
+// attached by the copy, and the browser's own message for that is English and
+// useless in this screen. Clean the value first, then validate it ourselves in
+// Arabic, so a paste can never dead-end the sign-in.
+const INVISIBLE = /[\u200b-\u200f\u202a-\u202e\u2066-\u2069\ufeff\u00ad]/g;
+const cleanEmail = v => String(v == null ? '' : v).replace(INVISIBLE, '').replace(/["'`\u201c\u201d\u2018\u2019\u00ab\u00bb]/g, '').replace(/\s+/g, '').toLowerCase();
+const cleanSecret = v => String(v == null ? '' : v).replace(INVISIBLE, '').replace(/^\s+|\s+$/g, '');
+function authProblem(kind, b) {
+  const email = cleanEmail(b.email);
+  if (!email) return 'اكتب البريد الإلكتروني الأول.';
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(email)) return 'البريد الإلكتروني مش مظبوط. لازم يبقى شكله كده: name@example.com — من غير مسافات ولا علامات زيادة.';
+  const pw = cleanSecret(b.password);
+  if (!pw) return 'اكتب كلمة المرور.';
+  if (kind === 'register') {
+    if (!String(b.username || '').trim()) return 'اكتب اسم مستخدم.';
+    if (pw.length < 8) return 'كلمة المرور لازم ٨ أحرف على الأقل.';
+    if (cleanSecret(b.confirm) !== pw) return 'كلمتين المرور مش زي بعض. اكتبهم تاني بنفس الشكل.';
+  }
+  return null;
+}
 function authView() {
   const reg = mode === 'register';
   return `<div class="card auth-hero"><h2>ابنِ شركتك من الصفر</h2>
@@ -133,14 +154,14 @@ function authView() {
     <li><span class="n">3</span><span><b>راقب الربح ونافس</b><br><span class="mut">عدّل السعر والإعلان، وتابع نصيبك من السوق.</span></span></li>
   </ol></div>
   <div class="card"><h3>${reg ? 'إنشاء حساب جديد' : 'تسجيل الدخول'}</h3>
-  <form data-form="${mode}">
-  ${reg ? '<label>اسم المستخدم<input name="username" placeholder="مثال: hassan" required></label>' : ''}
-  <label>البريد الإلكتروني<input name="email" type="email" placeholder="name@example.com" required></label>
-  <label>كلمة المرور<input name="password" type="password" placeholder="ثمانية أحرف على الأقل" required minlength="8"></label>
-  ${reg ? '<label>تأكيد كلمة المرور<input name="confirm" type="password" placeholder="أعد كتابة كلمة المرور" required></label>' : ''}
+  <form data-form="${mode}" novalidate>
+  ${reg ? '<label>اسم المستخدم<input name="username" placeholder="مثال: hassan" autocomplete="username"></label>' : ''}
+  <label>البريد الإلكتروني<input name="email" type="email" inputmode="email" autocomplete="email" autocapitalize="off" autocorrect="off" spellcheck="false" data-clean="email" placeholder="name@example.com"></label>
+  <label>كلمة المرور<input name="password" type="password" autocomplete="current-password" data-clean="secret" placeholder="ثمانية أحرف على الأقل"></label>
+  ${reg ? '<label>تأكيد كلمة المرور<input name="confirm" type="password" autocomplete="new-password" data-clean="secret" placeholder="أعد كتابة كلمة المرور"></label>' : ''}
   <button class="primary-cta">${reg ? 'إنشاء الحساب والبدء' : 'دخول اللعبة'}</button></form>
-  <button class="sec" data-act="mode">${reg ? 'لديّ حساب بالفعل' : 'ليس لديّ حساب — إنشاء حساب'}</button></div>
-  ${note ? `<div class="alert">${esc(note.t)}</div>` : ''}`;
+  ${note ? `<div class="alert">${esc(note.t)}</div>` : ''}
+  <button class="sec" data-act="mode">${reg ? 'لديّ حساب بالفعل' : 'ليس لديّ حساب — إنشاء حساب'}</button></div>`;
 }
 
 function timeLeft(d) {
@@ -1138,11 +1159,27 @@ document.addEventListener('click', async e => {
     }
   }
 });
+
+document.addEventListener('input', e => {
+  const el = e.target; if (!el || !el.dataset) return;
+  if (el.dataset.clean === 'email') {
+    const v = cleanEmail(el.value);
+    if (v !== el.value && /["'`\u201c\u201d\u2018\u2019\s\u200b-\u200f]/.test(el.value)) el.value = v;
+  }
+});
+document.addEventListener('blur', e => {
+  const el = e.target; if (!el || !el.dataset || el.dataset.clean !== 'secret') return;
+  const v = cleanSecret(el.value); if (v !== el.value) el.value = v;
+}, true);
 document.addEventListener('submit', async e => {
   const f = e.target.closest('[data-form]'); if (!f) return; e.preventDefault();
   const b = Object.fromEntries(new FormData(f)); const k = f.dataset.form;
   if (k === 'login' || k === 'register') {
-    try { await api('/api/' + k, b); note = null; await load(); } catch (err) { note = { ok: false, t: err.message }; render(); }
+    const problem = authProblem(k, b);
+    if (problem) { note = { ok: false, t: problem }; render(); return; }
+    const payload = { ...b, email: cleanEmail(b.email), password: cleanSecret(b.password) };
+    if (k === 'register') payload.confirm = cleanSecret(b.confirm);
+    try { await api('/api/' + k, payload); note = null; await load(); } catch (err) { note = { ok: false, t: err.message }; render(); }
   } else if (k === 'company') run('/api/company', b);
   else if (k === 'price') run(`/api/company/${f.dataset.id}/price`, { price: Number(b.price) });
   else if (k === 'ads') run(`/api/company/${f.dataset.id}/ads`, { spend: Number(b.spend) });
